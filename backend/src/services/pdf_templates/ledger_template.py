@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from html import escape
 
+from src.core.currency import format_balance_dr_cr
 from src.models.buyer import Buyer as Ledger
 from src.models.company import CompanyProfile
 from src.schemas.ledger import DayBookEntry, LedgerStatementEntry
@@ -299,6 +300,18 @@ def _build_statement_html(
     paper: ReportPaper = "a4",
 ) -> str:
     entry_rows = ""
+    if round(opening_balance, 2) != 0:
+        # The balance the period starts from, so the first row's running
+        # balance can be checked against it. No amount: nothing moved yet.
+        entry_rows += f"""
+        <tr>
+          <td>{from_date.strftime('%d %b %Y')}</td>
+          <td></td>
+          <td>Balance brought forward</td>
+          <td class=\"right\"></td>
+          <td class=\"right\"></td>
+          <td class=\"right balance-cell\">{format_balance_dr_cr(opening_balance, currency)}</td>
+        </tr>"""
     for entry in entries:
         entry_date = entry.date.strftime("%d %b %Y") if entry.date else "N/A"
         dr = _fmt_inr(entry.debit, currency) if entry.debit > 0 else ""
@@ -317,6 +330,7 @@ def _build_statement_html(
           <td>{_e(entry.particulars)}{ref}{note}</td>
           <td class=\"right\">{dr}</td>
           <td class=\"right\">{cr}</td>
+          <td class=\"right balance-cell\">{format_balance_dr_cr(entry.balance, currency)}</td>
         </tr>"""
 
     company_name = _e(company.name) if company else "Company"
@@ -469,6 +483,14 @@ def _build_statement_html(
   tbody tr:last-child td {{
     border-bottom: 2px solid #d1d5db;
   }}
+  tbody td.balance-cell {{
+    font-weight: 700;
+    white-space: nowrap;
+  }}
+  .balance-legend {{
+    margin-top: -8px;
+    margin-bottom: 16px;
+  }}
   .entry-note {{
     display: block;
     margin-top: 2px;
@@ -543,7 +565,7 @@ def _build_statement_html(
   <section class=\"summary\">
     <div class=\"summary-item\">
       <p class=\"label\">Opening Balance</p>
-      <p class=\"value\">{_fmt_inr(opening_balance, currency)}</p>
+      <p class=\"value\">{format_balance_dr_cr(opening_balance, currency)}</p>
     </div>
     <div class=\"summary-item\">
       <p class=\"label\">Period Debit</p>
@@ -555,7 +577,7 @@ def _build_statement_html(
     </div>
     <div class=\"summary-item highlight\">
       <p class=\"label\">Closing Balance</p>
-      <p class=\"value\">{_fmt_inr(closing_balance, currency)}</p>
+      <p class=\"value\">{format_balance_dr_cr(closing_balance, currency)}</p>
     </div>
   </section>
 
@@ -568,17 +590,19 @@ def _build_statement_html(
           <th>Particulars</th>
           <th class=\"right\">Debit</th>
           <th class=\"right\">Credit</th>
+          <th class=\"right\" style=\"width:16%\">Balance</th>
         </tr>
       </thead>
       <tbody>
-        {entry_rows if entry_rows else '<tr><td colspan="5" style="text-align:center;color:#9ca3af;">No entries in this period</td></tr>'}
+        {entry_rows if entry_rows else '<tr><td colspan="6" style="text-align:center;color:#9ca3af;">No entries in this period</td></tr>'}
       </tbody>
     </table>
+    <p class=\"muted balance-legend\">Dr = amount due to {company_name}. Cr = amount due to {_e(ledger.name)}.</p>
   </section>
 
   <section class=\"footer\">
     <p class=\"total-label\">Closing Balance</p>
-    <p class=\"total-value\">{_fmt_inr(closing_balance, currency)}</p>
+    <p class=\"total-value\">{format_balance_dr_cr(closing_balance, currency)}</p>
     {pay_qr_html}
     <p class=\"muted\">Generated on {datetime.utcnow().strftime('%d %b %Y %H:%M UTC')}</p>
   </section>

@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from src.core.config import settings
+from src.core.currency import format_balance_dr_cr
 from src.models.buyer import Buyer as Ledger
 from src.models.company import CompanyProfile
 from src.models.company_account import CompanyAccount
@@ -934,9 +935,8 @@ def build_share_summary(db: Session, link: ShareLink) -> ShareSummary | None:
             db, ledger, from_date, to_date, company_id=link.company_id
         )
         closing = statement_data.closing_balance
-        # The same comparison drives the label and the offer, so the two can never
-        # disagree: Dr means the party owes us and can pay; Cr means we owe them.
-        suffix = " Dr" if closing >= 0 else " Cr"
+        # Dr means the party owes us and can pay; Cr means we owe them. A
+        # settled balance reads with no side, like the statement itself.
         upi = _upi_fields(
             resolve_upi_payment(
                 accounts=invoice_bank_accounts(db, link.company_id),
@@ -953,7 +953,7 @@ def build_share_summary(db: Session, link: ShareLink) -> ShareSummary | None:
             title="Account Statement",
             party_name=ledger.name or "",
             company_name=company_name,
-            amount_label=_fmt_currency(abs(closing), currency) + suffix,
+            amount_label=format_balance_dr_cr(closing, currency),
             date_label=f"{_fmt_date(from_date)} – {_fmt_date(to_date)}",
             pdf_filename=f"statement_{_safe_ledger_slug(ledger.name)}_{from_date}_{to_date}.pdf",
             available=True,

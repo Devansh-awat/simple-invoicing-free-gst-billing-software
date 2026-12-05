@@ -29,6 +29,7 @@ from src.services.invoice_payments import (
 from src.services.mail import send_email
 from src.services.sales_persons import BillStatusFilter, find_sales_person, person_bill_rows
 from src.services.sales_report_pdf import build_sales_report_html, pdf_filename as sales_report_pdf_filename
+from src.core.currency import format_balance_dr_cr
 from src.services.pdf_templates.builders import _fmt_currency, tcs_label
 from src.services.share_documents import (
     RESOURCE_INVOICE,
@@ -308,8 +309,8 @@ async def send_ledger_statement_email(
         date_to=payload.to_date.strftime("%d %b %Y"),
         total_invoices=_fmt_currency(total_invoiced, currency_code),
         total_payments=_fmt_currency(total_received, currency_code),
-        balance=_fmt_currency(abs(statement_data.closing_balance), currency_code),
-        balance_label="In credit" if statement_data.closing_balance < 0 else "Balance due",
+        balance=format_balance_dr_cr(statement_data.closing_balance, currency_code),
+        balance_label="Closing balance",
         message=payload.message,
         ad=ad_context("email_statement", source="email"),
     )

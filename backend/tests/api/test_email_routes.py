@@ -154,12 +154,12 @@ def test_email_amounts_use_the_company_currency(
 
 @pytest.mark.parametrize(
     ("received", "label", "balance"),
-    [(1_250_000, "In credit", "₹11,50,000.00"),
-     (0, "Balance due", "₹1,00,000.00"),
-     (100_000, "Balance due", "₹0.00")],
+    [(1_250_000, "Closing balance", "₹11,50,000.00 Cr"),
+     (0, "Closing balance", "₹1,00,000.00 Dr"),
+     (100_000, "Closing balance", "₹0.00")],
 )
 @pytest.mark.parametrize("recipients", [1], indirect=True)
-def test_statement_email_labels_credit_and_formats_its_absolute_balance(
+def test_statement_email_shows_the_closing_balance_with_its_side(
     client, db_session, monkeypatch, recipients, received, label, balance,
 ):
     ledger_id, invoice_id, _ = recipients[0]
@@ -184,7 +184,6 @@ def test_statement_email_labels_credit_and_formats_its_absolute_balance(
     assert "₹1,00,000.00" in html_body
     assert "₹-" not in html_body and "-₹" not in html_body
     if received > 100_000:
-        assert "Balance due" not in html_body
         assert "₹12,50,000.00" in html_body
 
 

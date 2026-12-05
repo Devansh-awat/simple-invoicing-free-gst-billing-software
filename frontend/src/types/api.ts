@@ -992,6 +992,8 @@ export type LedgerStatementEntry = {
   account_type?: CompanyAccountType | null;
   payment_reference?: string | null;
   notes?: string | null;
+  /** Signed running balance after this entry, from the server. */
+  balance: number;
   invoice_allocations?: Array<{
     invoice_id: number;
     invoice_number?: string | null;

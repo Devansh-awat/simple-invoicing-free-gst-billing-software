@@ -353,3 +353,34 @@ def test_a_statement_starting_mid_year_is_unchanged_by_the_opening_voucher(clien
     assert body["period_debit"] == 0
     assert body["period_credit"] == 0
     assert body["entries"] == []
+
+
+def test_statement_entries_carry_the_running_balance(client, db_session):
+    _seed_statement(db_session)
+
+    statement = client.get("/api/ledgers/1/statement", params=PERIOD).json()
+
+    # Opening 500 Dr, then +1000.10, -400.20, -2000.30: the balance after
+    # each entry, signed, matching the CSV running balance row for row.
+    assert [entry["balance"] for entry in statement["entries"]] == [1500.10, 1099.90, -900.40]
+    assert statement["entries"][-1]["balance"] == statement["closing_balance"]
+
+
+def test_statement_entry_balance_settles_on_a_clean_zero(client, db_session):
+    user = User(id=1, email="test@example.com", full_name="Test Admin", hashed_password="test-hash", role=UserRole.admin)
+    company = _company(1, "Respawn Pvt Ltd")
+    ledger = _ledger(1, company.id, "Acme Stores")
+    db_session.add_all([user, company, ledger])
+    db_session.add_all([
+        _invoice(ledger, "S-001", "sales", 0.10, datetime(2026, 4, 3, 10, 0, 0)),
+        _invoice(ledger, "S-002", "sales", 0.20, datetime(2026, 4, 4, 10, 0, 0)),
+        _invoice(ledger, "P-001", "purchase", 0.30, datetime(2026, 4, 5, 10, 0, 0)),
+    ])
+    db_session.commit()
+
+    statement = client.get("/api/ledgers/1/statement", params=PERIOD).json()
+
+    # 0.10 + 0.20 - 0.30 leaves a float residue; the balance must be 0.0,
+    # never a tiny negative that would print with a minus or a Cr side.
+    assert [entry["balance"] for entry in statement["entries"]] == [0.10, 0.30, 0.0]
+    assert not str(statement["entries"][-1]["balance"]).startswith("-")

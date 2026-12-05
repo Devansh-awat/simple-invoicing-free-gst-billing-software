@@ -63,3 +63,19 @@ def format_currency(value: float, currency_code: str | None = None) -> str:
         return f"-{formatted}" if neg else formatted
     except Exception:
         return f"{value:,.2f}"
+
+
+def format_balance_dr_cr(value: float, currency_code: str | None = None) -> str:
+    """A ledger balance as an unsigned amount with its side: "₹4,200.00 Dr".
+
+    Dr means the party owes us; Cr means we owe them. A balance that rounds
+    to zero at 2 places reads "₹0.00" with no side, so a settled account
+    (0.10 + 0.20 - 0.30 in floats) never prints a minus sign or a stray Cr.
+    This is the one wording the statement screen, PDF, email and share page
+    share, so they cannot disagree about a balance.
+    """
+    rounded = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if rounded == 0:
+        return format_currency(0, currency_code)
+    side = "Dr" if rounded > 0 else "Cr"
+    return f"{format_currency(float(abs(rounded)), currency_code)} {side}"

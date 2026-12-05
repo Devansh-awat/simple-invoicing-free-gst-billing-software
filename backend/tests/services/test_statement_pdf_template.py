@@ -134,3 +134,73 @@ class TestVoucherNumberFallback:
     def test_fallback_has_no_leading_space_without_a_voucher_type(self):
         html = render(entries=[make_entry(reference_number=None, voucher_type="")])
         assert "<td></td>" in html
+
+
+class TestRunningBalance:
+    def render_balance(self, **overrides) -> str:
+        kwargs = dict(
+            company=make_company(),
+            ledger=make_ledger(),
+            from_date=date(2025, 4, 1),
+            to_date=date(2026, 3, 31),
+            opening_balance=1500.0,
+            period_debit=4200.0,
+            period_credit=1500.0,
+            closing_balance=4200.0,
+            entries=[
+                make_entry(entry_id=1, debit=2400.0, balance=3900.0),
+                make_entry(entry_id=2, debit=1800.0, balance=5700.0),
+                make_entry(
+                    entry_id=3,
+                    entry_type="payment",
+                    voucher_type="Receipt",
+                    debit=0.0,
+                    credit=1500.0,
+                    balance=4200.0,
+                ),
+            ],
+        )
+        kwargs.update(overrides)
+        return _build_statement_html(**kwargs)
+
+    def test_balance_column_with_dr_suffix_and_brought_forward_row(self):
+        html = self.render_balance()
+        assert ">Balance</th>" in html
+        assert "Balance brought forward" in html
+        assert "₹1,500.00 Dr" in html
+        assert "₹3,900.00 Dr" in html
+        assert "₹5,700.00 Dr" in html
+        # Closing figure in the summary box and the footer, same text.
+        assert html.count("₹4,200.00 Dr") >= 3
+        assert "Dr = amount due to Respawn Pvt Ltd. Cr = amount due to Acme Stores." in html
+        assert "-₹" not in html
+        assert "you owe" not in html.lower()
+
+    def test_credit_balance_reads_cr_without_a_minus(self):
+        html = self.render_balance(
+            opening_balance=0.0,
+            period_debit=3500.0,
+            period_credit=6000.0,
+            closing_balance=-2500.0,
+            entries=[
+                make_entry(entry_id=1, debit=3500.0, balance=3500.0),
+                make_entry(entry_id=2, debit=0.0, credit=6000.0, balance=-2500.0),
+            ],
+        )
+        assert "Balance brought forward" not in html
+        assert "₹3,500.00 Dr" in html
+        assert "₹2,500.00 Cr" in html
+        assert "-₹" not in html
+
+    def test_zero_balance_has_no_side(self):
+        html = self.render_balance(
+            opening_balance=0.0,
+            period_debit=0.30,
+            period_credit=0.30,
+            closing_balance=0.0,
+            entries=[make_entry(entry_id=1, debit=0.0, credit=0.30, balance=0.0)],
+        )
+        assert "₹0.00" in html
+        assert "₹0.00 Dr" not in html
+        assert "₹0.00 Cr" not in html
+        assert "-₹" not in html

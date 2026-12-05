@@ -175,6 +175,10 @@ class LedgerStatementEntry(BaseModel):
     particulars: str
     debit: float
     credit: float
+    # Signed running balance after this entry (debit side positive), rounded
+    # to 2 places by the statement builder. The screen and PDF only format
+    # it, so they always agree with the CSV.
+    balance: float = 0.0
     account_display_name: str | None = None
     account_type: str | None = None
     # The cheque no / txn id the user typed on the voucher. Distinct from

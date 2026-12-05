@@ -8,6 +8,8 @@ import CreditNotePreview from '../components/CreditNotePreview';
 import { noteDocumentLabelForVoucher, type NoteDocumentLabel } from '../utils/noteDocument';
 import PaymentReceiptPreview from '../components/PaymentReceiptPreview';
 import StatementPreview from '../components/StatementPreview';
+import StatementEntryAmount from '../components/StatementEntryAmount';
+import { closingBalanceWords, formatBalanceDrCr, ledgerKindFromEntries } from '../utils/statementBalance';
 import ShareModal from '../components/ShareModal';
 import PublicLinksDialog from '../components/PublicLinksDialog';
 import StatusToasts from '../components/StatusToasts';
@@ -976,12 +978,22 @@ export default function LedgerViewPage() {
           </div>
 
           <div className="summary-box">
-            <p className="eyebrow">Tally-style summary</p>
-            <p className="summary-box__value">{statement ? formatCurrency(statement.closing_balance, activeCurrencyCode) : formatCurrency(0, activeCurrencyCode)}</p>
+            <p className="eyebrow">Closing balance</p>
+            <p className="summary-box__value">{formatBalanceDrCr(statement ? statement.closing_balance : 0, activeCurrencyCode)}</p>
+            {statement ? (
+              <p className="summary-box__words">
+                {closingBalanceWords(
+                  statement.closing_balance,
+                  ledger.name,
+                  ledgerKindFromEntries(statement.entries),
+                  activeCurrencyCode,
+                )}
+              </p>
+            ) : null}
             <dl className="muted-text summary-box__breakdown">
               <div className="summary-box__stat">
                 <dt>Opening</dt>
-                <dd>{formatCurrency(statement ? statement.opening_balance : 0, activeCurrencyCode)}</dd>
+                <dd>{formatBalanceDrCr(statement ? statement.opening_balance : 0, activeCurrencyCode)}</dd>
               </div>
               <div className="summary-box__stat">
                 <dt>Debit</dt>
@@ -999,6 +1011,20 @@ export default function LedgerViewPage() {
               <EmptyState message="Loading statement..." />
             ) : statement && statement.entries.length === 0 ? (
               <EmptyState message="No voucher entries in the selected period." />
+            ) : null}
+            {!loadingStatement && statement && Math.round(statement.opening_balance * 100) !== 0 ? (
+              <div className="invoice-row">
+                <div className="invoice-row__meta">
+                  <strong>Balance brought forward</strong>
+                  <span className="table-subtext">{formatDate(statement.from_date)}</span>
+                </div>
+                <span className="invoice-row__price invoice-row__price--statement">
+                  <span className="invoice-row__balance table-subtext">
+                    {`Balance ${formatBalanceDrCr(statement.opening_balance, activeCurrencyCode)}`}
+                  </span>
+                </span>
+                <div className="invoice-row__actions" />
+              </div>
             ) : null}
             {!loadingStatement && statement
               ? statement.entries.map((entry, idx) => (
@@ -1069,9 +1095,12 @@ export default function LedgerViewPage() {
                         </>
                       ) : null}
                     </div>
-                    <span className="invoice-row__price">
-                      {entry.debit > 0 ? `Dr ${formatCurrency(entry.debit, activeCurrencyCode)}` : `Cr ${formatCurrency(entry.credit, activeCurrencyCode)}`}
-                    </span>
+                    <StatementEntryAmount
+                      debit={entry.debit}
+                      credit={entry.credit}
+                      balance={entry.balance}
+                      currencyCode={activeCurrencyCode}
+                    />
                     <div className="invoice-row__actions">
                     {entry.entry_type === 'tds' ? null : entry.entry_type === 'invoice' ? (
                       <button
@@ -1180,7 +1209,7 @@ export default function LedgerViewPage() {
           fromDate={period.fromDate}
           toDate={period.toDate}
           label={`Statement — ${formatDate(period.fromDate)} to ${formatDate(period.toDate)}`}
-          messageLead={`Account statement${company?.name ? ` from ${company.name}` : ''} (${formatDate(period.fromDate)} to ${formatDate(period.toDate)})${statement ? ` — closing balance ${formatCurrency(statement.closing_balance, activeCurrencyCode)}` : ''}`}
+          messageLead={`Account statement${company?.name ? ` from ${company.name}` : ''} (${formatDate(period.fromDate)} to ${formatDate(period.toDate)})${statement ? `: closing balance ${formatBalanceDrCr(statement.closing_balance, activeCurrencyCode)}` : ''}`}
           phone={ledger.phone_number}
           onClose={() => setShowShareModal(false)}
         />

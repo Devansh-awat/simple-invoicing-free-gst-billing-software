@@ -10,8 +10,8 @@
     date_to         (str)         — Statement period end date, e.g. "31 Mar 2026"
     total_invoices  (str)         — Sum of all invoices in the period, e.g. "₹1,50,000.00"
     total_payments  (str)         — Sum of all payments in the period, e.g. "₹1,42,500.00"
-    balance_label   (str)         — "In credit" for a negative closing balance, otherwise "Balance due"
-    balance         (str)         — Absolute closing balance, e.g. "₹7,500.00"
+    balance_label   (str)         - "Closing balance"
+    balance         (str)         - Closing balance with its side, e.g. "₹7,500.00 Dr"
     message         (str|None)    — Optional custom message from the sender
 #}
 {% extends "base.html" %}

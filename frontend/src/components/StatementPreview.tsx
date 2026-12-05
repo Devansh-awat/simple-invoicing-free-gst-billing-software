@@ -3,7 +3,8 @@ import { Download, ExternalLink, FileSpreadsheet, Mail, Printer, Share2 } from '
 import api, { getApiErrorMessage, getBlobErrorMessage } from '../api/client';
 import { parseContentDispositionFilename } from '../utils/contentDisposition';
 import type { CompanyProfile, Ledger, LedgerStatement } from '../types/api';
-import formatCurrency, { formatDate } from '../utils/formatting';
+import { formatDate } from '../utils/formatting';
+import { formatBalanceDrCr } from '../utils/statementBalance';
 import SendEmailModal from './SendEmailModal';
 import ShareModal from './ShareModal';
 import PreviewToolbar from './PreviewToolbar';
@@ -186,7 +187,7 @@ export default function StatementPreview({ ledger, statement, company, currencyC
           fromDate={statement.from_date}
           toDate={statement.to_date}
           label={`Statement — ${formatDate(statement.from_date)} to ${formatDate(statement.to_date)}`}
-          messageLead={`Account statement${company?.name ? ` from ${company.name}` : ''} (${formatDate(statement.from_date)} to ${formatDate(statement.to_date)}) — closing balance ${formatCurrency(statement.closing_balance, currencyCode)}`}
+          messageLead={`Account statement${company?.name ? ` from ${company.name}` : ''} (${formatDate(statement.from_date)} to ${formatDate(statement.to_date)}): closing balance ${formatBalanceDrCr(statement.closing_balance, currencyCode)}`}
           phone={ledger.phone_number}
           onClose={() => setShowShareModal(false)}
         />

@@ -598,6 +598,16 @@ def _build_ledger_statement_data(
     opening_balance = round(opening_balance, 2) + 0.0
     closing_balance = round(closing_balance, 2) + 0.0
 
+    # The running balance after each entry, summed in Decimal the way the
+    # CSV does it, in the order the entries are drawn. The screen and the
+    # PDF format this figure instead of summing floats in the browser, so
+    # screen, PDF and CSV cannot disagree, and a settled account lands on
+    # a clean 0.0 rather than a float residue with the wrong side.
+    running = Decimal(str(opening_balance))
+    for entry in entries:
+        running += Decimal(str(entry.debit)) - Decimal(str(entry.credit))
+        entry.balance = round(float(running), 2) + 0.0
+
     return LedgerStatementData(
         opening_balance=opening_balance,
         period_debit=period_debit,

@@ -3678,6 +3678,22 @@ a.invoice-row {
   text-align: right;
 }
 
+/* Statement rows stack the entry amount over the running balance after it,
+   right-aligned so the balances form a column. The balance is smaller and
+   muted so the entry amount stays the main figure. */
+.invoice-row__price--statement {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.invoice-row__balance {
+  font-weight: 700;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;
@@ -3722,6 +3738,12 @@ a.invoice-row {
 /* The opening/debit/credit figures behind the headline balance. One sentence
    with middots while there is room for one, because that is how the figures are
    spoken; the middots are drawn by the list so the labels stay real markup. */
+.summary-box__words {
+  margin: 6px 0 0;
+  font-weight: 700;
+  color: var(--text);
+}
+
 .summary-box__breakdown {
   margin: 12px 0 0;
   display: flex;
@@ -5339,6 +5361,18 @@ a.invoice-row {
      the meta above them. */
   .invoice-row > .invoice-row__price {
     text-align: left;
+  }
+
+  .invoice-row > .invoice-row__price--statement {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+
+  .invoice-row__price--statement .invoice-row__balance {
+    margin-left: auto;
+    text-align: right;
   }
 
   .opening-balance-group {
