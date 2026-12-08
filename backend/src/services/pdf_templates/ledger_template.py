@@ -26,6 +26,8 @@ _A5_REPORT_CSS = """
   .ledger-info { padding: 6px 8px; margin-bottom: 8px; }
   .summary { gap: 6px; margin-bottom: 8px; }
   .summary-item { padding: 5px 6px; }
+  .summary-item .value { font-size: 11px; white-space: nowrap; }
+  .summary-item.highlight .value { font-size: 11px; }
   table { margin-bottom: 8px; }
   thead th, tbody td { padding: 3px 2px; }
   tbody td:first-child { white-space: nowrap; }
