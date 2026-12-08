@@ -94,7 +94,7 @@ test.describe('Ledgers CRUD', () => {
     // opening balance voucher, so the voucher is the statement's opening: it
     // shows once, as Opening, and is neither a voucher row nor a period credit (#1315).
     const summary = page.locator('.summary-box__stat');
-    await expect(summary.filter({ hasText: 'Opening' })).toContainText('-₹125.00');
+    await expect(summary.filter({ hasText: 'Opening' })).toContainText('₹125.00 Cr');
     await expect(summary.filter({ hasText: 'Debit' })).toContainText('₹0.00');
     await expect(summary.filter({ hasText: 'Credit' })).toContainText('₹0.00');
     await expect(page.locator('.invoice-row', { hasText: 'Opening Balance' })).toHaveCount(0);
