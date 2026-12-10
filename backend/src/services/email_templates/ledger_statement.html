@@ -31,6 +31,7 @@
         ("Account", ledger_name, None),
         ("Period", date_from ~ " – " ~ date_to, None),
     ]) }}
+    <p style="margin: 2px 0 0 0; font-size: 12.5px; color: #a29d91;">Dr = amount due to {{ company_name or "us" }}. Cr = amount due to {{ ledger_name }}.</p>
     <p style="margin: 2px 0 0 0; font-size: 12.5px; color: #a29d91;">The detailed PDF statement is attached to this email.</p>
 {% endcall %}
 

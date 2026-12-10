@@ -10,7 +10,7 @@ from src.schemas.ledger import DayBookEntry, LedgerStatementEntry
 
 # Re-exported from builders.py (the shared home for currency formatting, see
 # issue #819) so existing imports of `_fmt_inr` from this module keep working.
-from .builders import _fmt_inr
+from .builders import _fmt_currency, _fmt_inr
 from src.services.pdf_paper import ReportPaper, page_css
 
 __all__ = ["_fmt_inr"]
@@ -316,8 +316,8 @@ def _build_statement_html(
         </tr>"""
     for entry in entries:
         entry_date = entry.date.strftime("%d %b %Y") if entry.date else "N/A"
-        dr = _fmt_inr(entry.debit, currency) if entry.debit > 0 else ""
-        cr = _fmt_inr(entry.credit, currency) if entry.credit > 0 else ""
+        dr = _fmt_currency(entry.debit, currency) if entry.debit > 0 else ""
+        cr = _fmt_currency(entry.credit, currency) if entry.credit > 0 else ""
         ref_number = (
             _e(entry.reference_number)
             if entry.reference_number
@@ -571,11 +571,11 @@ def _build_statement_html(
     </div>
     <div class=\"summary-item\">
       <p class=\"label\">Period Debit</p>
-      <p class=\"value\">{_fmt_inr(period_debit, currency)}</p>
+      <p class=\"value\">{_fmt_currency(period_debit, currency)}</p>
     </div>
     <div class=\"summary-item\">
       <p class=\"label\">Period Credit</p>
-      <p class=\"value\">{_fmt_inr(period_credit, currency)}</p>
+      <p class=\"value\">{_fmt_currency(period_credit, currency)}</p>
     </div>
     <div class=\"summary-item highlight\">
       <p class=\"label\">Closing Balance</p>

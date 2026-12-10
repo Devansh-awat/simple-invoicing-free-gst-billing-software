@@ -181,6 +181,8 @@ def test_statement_email_shows_the_closing_balance_with_its_side(
     html_body = send.call_args.kwargs["html_body"]
     assert label in html_body
     assert balance in html_body
+    assert "Dr = amount due to " in html_body
+    assert ". Cr = amount due to " in html_body
     assert "₹1,00,000.00" in html_body
     assert "₹-" not in html_body and "-₹" not in html_body
     if received > 100_000:
