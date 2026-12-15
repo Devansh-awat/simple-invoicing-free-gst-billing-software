@@ -5,7 +5,9 @@ Covers the float-precision rounding bug that could drop a rupee from totals
 invoice, purchase, quotation, credit note and receipt PDFs (see issue #819).
 """
 
+from src.core.currency import format_balance_dr_cr
 from src.services.pdf_templates.builders import _fmt_currency
+from src.services.pdf_templates.design_parts import money
 from src.services.pdf_templates.ledger_template import _fmt_inr
 from src.api.routes.payments import _fmt_amt
 
@@ -72,3 +74,30 @@ def test_fmt_amt_inr_negative_sign_in_front_of_symbol():
 
 def test_fmt_amt_non_inr_keeps_western_grouping():
     assert _fmt_amt(1234567.5, "USD") == "$1,234,567.50"
+
+
+# --- Currencies with no symbol of their own (AED is on the company page)
+# must not borrow the dollar sign; they print the code after the amount. ---
+
+
+def test_fmt_currency_aed_prints_code_not_dollar_sign():
+    assert _fmt_currency(1234567.5, "AED") == "1,234,567.50 AED"
+    assert _fmt_currency(-500, "AED") == "-500.00 AED"
+    assert "$" not in _fmt_currency(1234.5, "AED")
+
+
+def test_fmt_amt_aed_prints_code_not_dollar_sign():
+    assert _fmt_amt(1234567.5, "AED") == "1,234,567.50 AED"
+    assert _fmt_amt(-500, "AED") == "-500.00 AED"
+
+
+def test_statement_balance_aed_prints_code_not_dollar_sign():
+    assert format_balance_dr_cr(4200, "AED") == "4,200.00 AED Dr"
+    assert format_balance_dr_cr(-2500, "AED") == "2,500.00 AED Cr"
+    assert format_balance_dr_cr(0, "AED") == "0.00 AED"
+
+
+def test_money_without_symbol_strips_trailing_currency_code():
+    assert money(1234.5, "AED", symbol=False) == "1,234.50"
+    assert money(-1234.5, "AED", symbol=False) == "-1,234.50"
+    assert money(1234.5, "USD", symbol=False) == "1,234.50"

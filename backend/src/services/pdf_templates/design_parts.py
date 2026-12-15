@@ -53,12 +53,18 @@ def money(value: Decimal | float, currency: str | None, *, symbol: bool = True) 
     if symbol:
         return text
     # Strip a leading currency symbol or code (e.g. "₹", "$", "USD "), keep the sign.
+    # Codes with no symbol print after the amount ("1,234.50 AED"), so strip
+    # that trailing code too.
     sign = "-" if text.startswith("-") else ""
     body = text[1:] if sign else text
     i = 0
     while i < len(body) and not body[i].isdigit():
         i += 1
-    return sign + body[i:]
+    body = body[i:]
+    j = len(body)
+    while j > 0 and not body[j - 1].isdigit():
+        j -= 1
+    return sign + body[:j]
 
 
 def rate(value: Decimal | float) -> str:

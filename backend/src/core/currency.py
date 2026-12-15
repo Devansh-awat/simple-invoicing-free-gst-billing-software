@@ -51,13 +51,17 @@ def format_currency(value: float, currency_code: str | None = None) -> str:
     INR uses Indian (lakh/crore) digit grouping via :func:`format_inr`; other
     currencies keep Western (thousands) grouping. Either way, a negative
     amount's minus sign is printed in front of the symbol (``-$500.00``),
-    not between the symbol and the digits (``$-500.00``).
+    not between the symbol and the digits (``$-500.00``). Only USD, EUR and
+    GBP get a symbol; any other code (AED, say) prints as "1,234.50 AED"
+    rather than borrowing the dollar sign.
     """
     code = resolve_currency_code(currency_code)
     try:
         if code == "INR":
             return format_inr(value, "INR")
-        symbol = "€" if code == "EUR" else "£" if code == "GBP" else "$"
+        symbol = {"USD": "$", "EUR": "€", "GBP": "£"}.get(code)
+        if symbol is None:
+            return format_inr(value, code)
         neg = value < 0
         formatted = f"{symbol}{abs(value):,.2f}"
         return f"-{formatted}" if neg else formatted
