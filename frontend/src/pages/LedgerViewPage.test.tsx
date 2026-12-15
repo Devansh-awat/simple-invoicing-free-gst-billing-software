@@ -31,6 +31,7 @@ const sampleEntry: LedgerStatementEntry = {
   particulars: 'Sales Invoice INV-2026-001',
   debit: 1000,
   credit: 0,
+  balance: 1000,
 };
 
 function makeStatement(overrides: Partial<LedgerStatement>): LedgerStatement {
@@ -104,6 +105,9 @@ describe('LedgerViewPage Period view Preview / PDF button (issue 1466)', () => {
     expect(html).toContain('aria-label="Preview statement PDF"');
     expect(html).toContain('Preview / PDF');
     expect(html).toContain('No voucher entries in the selected period.');
+    expect(html.indexOf('Balance brought forward')).toBeLessThan(
+      html.indexOf('No voucher entries in the selected period.'),
+    );
   });
 
   it('shows Preview / PDF when there are no entries and opening balance is negative', async () => {
