@@ -21,7 +21,7 @@ from src.services.series import generate_next_number
 from src.services.financial_year import get_active_fy, get_fy_for_date, require_financial_year_for_date
 from src.services.invoice_payments import sync_payment_allocations
 from src.services.pdf_paper import Paper, page_css, resolve_paper
-from src.services.pdf_templates.builders import _fmt_inr
+from src.core.currency import format_currency
 from src.services.share_documents import get_payment as get_shared_payment, render_receipt_pdf
 from src.services.company_access import company_role, company_scope
 
@@ -455,20 +455,11 @@ def _re(text: str | None) -> str:
 def _fmt_amt(value: float, currency_code: str | None = None) -> str:
     """Format a currency value with the appropriate symbol.
 
-    INR uses Indian (lakh/crore) digit grouping via the shared ``_fmt_inr``
-    helper (see issue #819); other currencies keep Western (thousands)
-    grouping, with the minus sign printed in front of the symbol.
+    Delegates to the shared formatter (see issue #819): INR uses Indian
+    (lakh/crore) digit grouping, USD/EUR/GBP keep Western grouping with
+    their symbol, and any other code prints as "1,234.50 AED".
     """
-    code = currency_code or "INR"
-    try:
-        if code == "INR":
-            return _fmt_inr(value, "INR")
-        symbol = "\u20ac" if code == "EUR" else "\u00a3" if code == "GBP" else "$"
-        neg = value < 0
-        formatted = f"{symbol}{abs(value):,.2f}"
-        return f"-{formatted}" if neg else formatted
-    except Exception:
-        return f"{value:,.2f}"
+    return format_currency(value, currency_code)
 
 
 def _build_receipt_html(
