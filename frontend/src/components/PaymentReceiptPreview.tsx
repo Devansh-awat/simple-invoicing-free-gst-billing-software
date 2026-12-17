@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Share2 } from 'lucide-react';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOverlayClose } from '../hooks/useOverlayClose';
 import api, { getApiErrorMessage } from '../api/client';
 import ShareModal from './ShareModal';
 import PreviewToolbar from './PreviewToolbar';
@@ -117,8 +118,10 @@ export default function PaymentReceiptPreview({
 
   const label = paymentNumber || `#${paymentId}`;
 
+  const overlayClose = useOverlayClose(onClose, menuOpen);
+
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-preview-title">
+    <div className="modal-overlay" {...overlayClose} role="dialog" aria-modal="true" aria-labelledby="receipt-preview-title">
       <div className="modal-panel modal-panel--invoice-preview">
         <PreviewToolbar
           menuExtra={<PaperSizePicker value={paper} onChange={setPaper} viewOf="receipt" />}

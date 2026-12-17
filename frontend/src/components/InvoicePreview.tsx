@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, Download, FileJson, IndianRupee, Mail, Printer, Share2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOverlayClose } from '../hooks/useOverlayClose';
 import api from '../api/client';
 import type { CompanyAccount, EwayBillSettings, Invoice } from '../types/api';
 import { formatInvoiceDateLabel } from '../utils/invoiceDueDate.ts';
@@ -242,8 +243,10 @@ export default function InvoicePreview({ invoice, onClose, onError, onSuccess, o
     busyTitle: PDF_BUSY_TITLE,
   };
 
+  const overlayClose = useOverlayClose(onClose, menuOpen);
+
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title">
+    <div className="modal-overlay" {...overlayClose} role="dialog" aria-modal="true" aria-labelledby="invoice-preview-title">
       <div className="modal-panel modal-panel--invoice-preview">
         <PreviewToolbar
           eyebrow="Invoice preview"

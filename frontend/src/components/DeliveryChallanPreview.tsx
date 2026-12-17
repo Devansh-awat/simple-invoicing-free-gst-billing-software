@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, ExternalLink, Printer } from 'lucide-react';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOverlayClose } from '../hooks/useOverlayClose';
 import { fetchDeliveryChallanPdf } from '../features/deliveryChallans/api';
 import CopiesStepper from './CopiesStepper';
 import PaperSizePicker from './PaperSizePicker';
@@ -135,8 +136,10 @@ export default function DeliveryChallanPreview({ challan, menuActions = [], meta
     setPaper(nextPaper);
   };
 
+  const overlayClose = useOverlayClose(onClose, menuOpen);
+
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="challan-preview-title">
+    <div className="modal-overlay" {...overlayClose} role="dialog" aria-modal="true" aria-labelledby="challan-preview-title">
       <div className="modal-panel modal-panel--invoice-preview">
         <PreviewToolbar
           eyebrow="Delivery challan preview"

@@ -12,6 +12,7 @@ import PdfPreview, { usePdfPreview } from './PdfPreview';
 import PaperSizePicker from './PaperSizePicker';
 import { usePaperChoice } from '../hooks/usePaperChoice';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOverlayClose } from '../hooks/useOverlayClose';
 
 type StatementPreviewProps = {
   ledger: Ledger;
@@ -96,8 +97,10 @@ export default function StatementPreview({ ledger, statement, company, currencyC
     }
   };
 
+  const overlayClose = useOverlayClose(onClose, menuOpen);
+
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="statement-preview-title">
+    <div className="modal-overlay" {...overlayClose} role="dialog" aria-modal="true" aria-labelledby="statement-preview-title">
       <div className="modal-panel modal-panel--invoice-preview">
         <PreviewToolbar
           menuExtra={<PaperSizePicker value={paper} onChange={setPaper} reportOnly />}

@@ -1024,4 +1024,61 @@ test.describe('Invoices', () => {
     expect((await download).suggestedFilename()).toMatch(/^invoice_.+\.pdf$/);
     await expectSuccess(page, /^invoice_.+\.pdf downloaded\. Check your Downloads\.$/);
   });
+
+  test.describe('clicking the dark area around the preview (issue 1817)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    // 10px from the left edge is dark area: the panel is 980px wide and centred.
+    const OUTSIDE = { x: 10, y: 450 };
+
+    async function openSalesPreview(page: import('@playwright/test').Page) {
+      const { sku, ledgerName } = await seedInvoiceData(page);
+      await createSalesBill(page, sku, ledgerName);
+      await openInvoiceFeed(page);
+      const card = page.locator('.invoice-compact-card', { hasText: ledgerName }).first();
+      await card.getByRole('button', { name: /^View invoice/ }).click();
+      const preview = page.locator('.modal-overlay[aria-labelledby="invoice-preview-title"]');
+      await expect(preview).toBeVisible();
+      return preview;
+    }
+
+    test('a click on the dark area closes it', async ({ authedPage: page }) => {
+      const preview = await openSalesPreview(page);
+      await page.mouse.click(OUTSIDE.x, OUTSIDE.y);
+      await expect(preview).toHaveCount(0);
+    });
+
+    test('a press that starts in the preview and ends on the dark area does not close it', async ({ authedPage: page }) => {
+      const preview = await openSalesPreview(page);
+      const title = (await preview.locator('#invoice-preview-title').boundingBox())!;
+      await page.mouse.move(title.x + 4, title.y + title.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(OUTSIDE.x, OUTSIDE.y, { steps: 8 });
+      await page.mouse.up();
+      await expect(preview).toBeVisible();
+    });
+
+    test('with the menu open, the first click outside closes only the menu', async ({ authedPage: page }) => {
+      const preview = await openSalesPreview(page);
+      await preview.getByRole('button', { name: 'More actions' }).click();
+      await expect(preview.getByRole('menu')).toBeVisible();
+
+      await page.mouse.click(OUTSIDE.x, OUTSIDE.y);
+      await expect(preview.getByRole('menu')).toHaveCount(0);
+      await expect(preview).toBeVisible();
+
+      await page.mouse.click(OUTSIDE.x, OUTSIDE.y);
+      await expect(preview).toHaveCount(0);
+    });
+
+    test('a click outside never closes the preview under the Share window', async ({ authedPage: page }) => {
+      const preview = await openSalesPreview(page);
+      await preview.getByRole('button', { name: 'Share a link to this invoice' }).click();
+      const share = page.locator('.modal-overlay[aria-labelledby="share-modal-title"]');
+      await expect(share).toBeVisible();
+
+      await page.mouse.click(OUTSIDE.x, OUTSIDE.y);
+      await expect(preview).toBeVisible();
+    });
+  });
 });

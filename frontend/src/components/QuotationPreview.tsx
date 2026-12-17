@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, ExternalLink, Printer, Share2 } from 'lucide-react';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOverlayClose } from '../hooks/useOverlayClose';
 import { fetchQuotationPdf } from '../api/quotationPdf';
 import ShareModal from './ShareModal';
 import PdfLoadFailed from './PdfLoadFailed';
@@ -138,8 +139,10 @@ export default function QuotationPreview({ quotation, menuActions = [], meta, on
     busyTitle: PDF_BUSY_TITLE,
   };
 
+  const overlayClose = useOverlayClose(onClose, menuOpen);
+
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="quotation-preview-title">
+    <div className="modal-overlay" {...overlayClose} role="dialog" aria-modal="true" aria-labelledby="quotation-preview-title">
       <div className="modal-panel modal-panel--invoice-preview">
         <PreviewToolbar
           menuExtra={<PaperSizePicker value={paper} onChange={(nextPaper) => { focusDownloadRef.current = false; setPaper(nextPaper); }} viewOf="quotation" />}

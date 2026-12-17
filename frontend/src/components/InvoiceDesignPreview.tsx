@@ -5,6 +5,7 @@ import type { InvoiceDesignChoice } from '../types/api';
 import { INVOICE_DESIGN_PREVIEW_PATH, invoiceDesignPreviewParams } from '../utils/invoiceDesign';
 import { PDF_BUSY_LABEL, PDF_BUSY_TITLE, PDF_REQUEST_TIMEOUT_MS } from '../utils/pdfDownload';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOverlayClose } from '../hooks/useOverlayClose';
 import { usePdfDownload } from '../hooks/usePdfDownload';
 import PdfPreview, { usePdfPreview } from './PdfPreview';
 import PreviewToolbar from './PreviewToolbar';
@@ -44,8 +45,10 @@ export default function InvoiceDesignPreview({ choice, onClose, onSuccess, onErr
     onError,
   });
 
+  const overlayClose = useOverlayClose(onClose, false);
+
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="invoice-design-preview-title">
+    <div className="modal-overlay" {...overlayClose} role="dialog" aria-modal="true" aria-labelledby="invoice-design-preview-title">
       <div className="modal-panel modal-panel--invoice-preview">
         <PreviewToolbar
           eyebrow="Invoice design"
