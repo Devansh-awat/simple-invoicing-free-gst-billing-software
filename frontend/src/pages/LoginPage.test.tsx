@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ login: vi.fn() }) }));
+const auth = vi.hoisted(() => ({ providers: [] as { id: string; name: string }[] }));
 vi.mock('../hooks/useAuthConfig', () => ({
-  useAuthConfig: () => ({ password_signup_enabled: true, password_reset_enabled: true, providers: [] }),
+  useAuthConfig: () => ({ password_signup_enabled: true, password_reset_enabled: true, providers: auth.providers }),
 }));
 
 import LoginPage from './LoginPage';
@@ -100,5 +101,35 @@ describe('LoginPage registration return path', () => {
     expect(html).toContain('href="/register">Create a free account</a>');
     expect(html).toContain('href="/register">Create account</a>');
     expect(html.match(/href="\/register"/g)).toHaveLength(2);
+  });
+});
+
+describe('LoginPage line under the Google button', () => {
+  const LINE = 'Use the Google account you signed up with.';
+
+  afterEach(() => {
+    auth.providers = [];
+    vi.unstubAllGlobals();
+  });
+
+  it('shows right after the Google button', () => {
+    auth.providers = [{ id: 'google', name: 'Google' }];
+    const html = render();
+    expect(html).toContain(LINE);
+    expect(html.indexOf('data-testid="oauth-google"')).toBeLessThan(html.indexOf(LINE));
+  });
+
+  it('does not show when Google sign-in is off', () => {
+    expect(render()).not.toContain(LINE);
+    auth.providers = [{ id: 'github', name: 'GitHub' }];
+    expect(render()).not.toContain(LINE);
+  });
+
+  it('does not show in an in-app browser, where the button is hidden', () => {
+    auth.providers = [{ id: 'google', name: 'Google' }];
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/21F79 Instagram 358.0.0.30.89' });
+    const html = render();
+    expect(html).toContain('doesn’t work inside Instagram');
+    expect(html).not.toContain(LINE);
   });
 });

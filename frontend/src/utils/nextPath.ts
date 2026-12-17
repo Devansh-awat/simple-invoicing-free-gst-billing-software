@@ -107,12 +107,25 @@ export function hasSignedInBefore(): boolean {
   }
 }
 
+/**
+ * Whether the app was opened from a phone's home screen. An iPhone doesn't share
+ * Safari's sign-in or storage with that app, so `hasSignedInBefore` can't tell (#1816).
+ */
+export function openedFromHomeScreen(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    window.matchMedia?.('(display-mode: standalone)').matches === true
+  );
+}
+
 type LandingInput = {
   pathname: string;
   search: string;
   sessionEnded: boolean;
   signedInBefore: boolean;
   signupEnabled: boolean;
+  fromHomeScreen: boolean;
 };
 
 /**
@@ -125,12 +138,12 @@ type LandingInput = {
  * that page can carry the visitor back after sign-in. The only exception is
  * under `/oauth/`, where the visitor is mid-way through connecting an app and
  * already has an account, so they still get Sign in. Every other case (ended
- * sessions, returning users, sign-up off) goes to /login with the return path,
- * as before. A return path that fails `isSafeNextPath` is never put in the
+ * sessions, returning users, sign-up off, the app opened from a home screen)
+ * goes to /login with the return path. A return path that fails `isSafeNextPath` is never put in the
  * Create account URL; the visitor gets plain `/register`.
  */
-export function signedOutLandingPath({ pathname, search, sessionEnded, signedInBefore, signupEnabled }: LandingInput): string {
-  if (!sessionEnded && !signedInBefore && signupEnabled && !pathname.startsWith('/oauth/')) {
+export function signedOutLandingPath({ pathname, search, sessionEnded, signedInBefore, signupEnabled, fromHomeScreen }: LandingInput): string {
+  if (!sessionEnded && !signedInBefore && !fromHomeScreen && signupEnabled && !pathname.startsWith('/oauth/')) {
     if (pathname === '/') {
       return `${REGISTER_PATH}${search}`;
     }

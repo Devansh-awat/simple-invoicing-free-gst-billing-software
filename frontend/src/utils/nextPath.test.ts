@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { afterEach, vi } from 'vitest';
-import { hasSignedInBefore, isSafeNextPath, loginPathWithNext, registerPathWithNext, markSignedInBefore, sanitizeNextPath, signedOutLandingPath } from './nextPath';
+import { hasSignedInBefore, isSafeNextPath, loginPathWithNext, registerPathWithNext, markSignedInBefore, openedFromHomeScreen, sanitizeNextPath, signedOutLandingPath } from './nextPath';
 
 describe('isSafeNextPath', () => {
   it('accepts an ordinary in-app path', () => {
@@ -120,7 +120,7 @@ describe('loginPathWithNext with a reason', () => {
 });
 
 describe('signedOutLandingPath', () => {
-  const base = { pathname: '/', search: '', sessionEnded: false, signedInBefore: false, signupEnabled: true };
+  const base = { pathname: '/', search: '', sessionEnded: false, signedInBefore: false, signupEnabled: true, fromHomeScreen: false };
 
   it.each([
     ['first-time visitor on home', {}, '/register'],
@@ -143,9 +143,27 @@ describe('signedOutLandingPath', () => {
     ['session ended on a deep link', { pathname: '/invoices', sessionEnded: true }, '/login?next=%2Finvoices&reason=session_expired'],
     ['unsafe deep link gets no next', { pathname: '//evil.com' }, '/register'],
     ['a path that only starts with /', { pathname: '/register-now' }, '/register?next=%2Fregister-now'],
+    ['opened from the home screen', { fromHomeScreen: true }, '/login'],
+    ['opened from the home screen on a deep link', { pathname: '/invoices', fromHomeScreen: true }, '/login?next=%2Finvoices'],
+    ['session ended in the home-screen app', { sessionEnded: true, fromHomeScreen: true }, '/login?reason=session_expired'],
     ['home with trailing path', { pathname: '/dashboard' }, '/register?next=%2Fdashboard'],
   ])('%s', (_name, over, expected) => {
     expect(signedOutLandingPath({ ...base, ...over })).toBe(expected);
+  });
+});
+
+describe('openedFromHomeScreen', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['iPhone home-screen app', { navigator: { standalone: true } }, true],
+    ['iPhone Safari tab', { navigator: { standalone: false }, matchMedia: () => ({ matches: false }) }, false],
+    ['installed app on another phone', { navigator: {}, matchMedia: (q: string) => ({ matches: q === '(display-mode: standalone)' }) }, true],
+    ['normal tab', { navigator: {}, matchMedia: () => ({ matches: false }) }, false],
+    ['browser without matchMedia', { navigator: {} }, false],
+  ])('%s', (_name, fakeWindow, expected) => {
+    vi.stubGlobal('window', fakeWindow);
+    expect(openedFromHomeScreen()).toBe(expected);
   });
 });
 

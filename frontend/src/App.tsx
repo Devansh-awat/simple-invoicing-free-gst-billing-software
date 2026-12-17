@@ -12,7 +12,7 @@ import { companySetupQuery } from './lib/companySetupQuery';
 import { useLoadTimeout } from './hooks/useLoadTimeout';
 import CompanyProfileLoading from './components/CompanyProfileLoading';
 import { INVOICE_PATH } from './features/firstInvoiceTour/tourSteps';
-import { hasSignedInBefore, sanitizeNextPath, signedOutLandingPath } from './utils/nextPath';
+import { hasSignedInBefore, openedFromHomeScreen, sanitizeNextPath, signedOutLandingPath } from './utils/nextPath';
 import { useAuthConfig } from './hooks/useAuthConfig';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -103,8 +103,9 @@ function SignedOutRedirect() {
   const sessionEnded = useAuthStore((s) => s.sessionEnded);
   const config = useAuthConfig();
   const [signedInBefore] = useState(hasSignedInBefore);
+  const [fromHomeScreen] = useState(openedFromHomeScreen);
 
-  const firstTimeVisitor = !sessionEnded && !signedInBefore && !location.pathname.startsWith('/oauth/');
+  const firstTimeVisitor = !sessionEnded && !signedInBefore && !fromHomeScreen && !location.pathname.startsWith('/oauth/');
   if (firstTimeVisitor && config.isLoading) {
     return null;
   }
@@ -114,6 +115,7 @@ function SignedOutRedirect() {
     search: location.search,
     sessionEnded: !!sessionEnded,
     signedInBefore,
+    fromHomeScreen,
     signupEnabled: config.password_signup_enabled || config.providers.length > 0,
   });
   // A session the server ended says so on the sign-in page, and hands over the email.

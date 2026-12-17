@@ -89,7 +89,7 @@ export default function LoginPage() {
         ) : null}
       </div>
 
-      <OAuthButtons providers={config.providers} next={next} />
+      <OAuthButtons providers={config.providers} next={next} googleHint="Use the Google account you signed up with." />
 
       <form onSubmit={onSubmit} className="stack">
         <div className="field--full">
