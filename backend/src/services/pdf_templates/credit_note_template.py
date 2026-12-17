@@ -22,7 +22,7 @@ from src.models.product import Product
 from src.services.gst_tax_service import to_india_date
 
 from .builders import _address_html, _amount_in_words_indian, _e, _fmt_currency, _fmt_rate, _pdf_display_quantity, document_paper_css
-from .purchase_template import _extract_pan_from_gstin, _is_interstate_supply
+from .purchase_template import _build_item_serials_html, _extract_pan_from_gstin, _is_interstate_supply
 
 CREDIT_NOTE_TYPE_LABELS = {
     "return": "Sales return",
@@ -73,8 +73,11 @@ def _build_credit_note_html(
     company: CompanyProfile | None,
     ledger: Ledger | None,
     paper: str = "a4",
+    serials: list[list[str]] | None = None,
 ) -> str:
     """Generate HTML for a credit note, or for a debit note when the note is inward.
+
+    ``serials`` is each line's returned units, in line order.
 
     ``invoices`` are the note's referenced invoices, oldest first. The first one
     decides the seller and party snapshot and whether tax splits as IGST or
@@ -143,7 +146,7 @@ def _build_credit_note_html(
         item_rows += f"""
         <tr>
           <td>{idx}</td>
-          <td>{product_name}</td>
+          <td>{product_name}{_build_item_serials_html(serials[idx - 1] if serials else None)}</td>
           <td class="nowrap">{hsn}</td>
           <td>{source_number}</td>
           <td class="right">{_pdf_display_quantity(item.quantity, getattr(prod, 'allow_decimal', None) if prod else None)}</td>

@@ -55,6 +55,7 @@ from src.services.pdf_templates.thermal_template import (
     thermal_receipt_doc,
 )
 from src.services.pdf_templates.quotation_template import NOT_A_TAX_INVOICE_NOTE
+from src.services.credit_note import credit_note_line_serials
 from src.services.serial_service import SerialManager
 from src.services.upi import (
     UpiPaymentRequest,
@@ -667,9 +668,10 @@ def build_credit_note_html(db: Session, company_id: int, credit_note_id: int, *,
     products = db.query(Product).filter(Product.id.in_(product_ids)).all() if product_ids else []
 
     company = _company(db, company_id)
+    serials = credit_note_line_serials(db, credit_note)
     if is_thermal(paper):
         return build_thermal_copies(
-            [thermal_credit_note_doc(credit_note, invoices, products, company, credit_note.ledger)], paper
+            [thermal_credit_note_doc(credit_note, invoices, products, company, credit_note.ledger, serials)], paper
         )
     return _build_credit_note_html(
         credit_note,
@@ -678,6 +680,7 @@ def build_credit_note_html(db: Session, company_id: int, credit_note_id: int, *,
         company,
         credit_note.ledger,
         paper=paper,
+        serials=serials,
     )
 
 

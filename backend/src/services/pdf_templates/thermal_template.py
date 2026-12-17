@@ -560,7 +560,7 @@ def thermal_invoice_doc(
     )
 
 
-def thermal_credit_note_doc(credit_note, invoices, products, company, ledger) -> ThermalDoc:
+def thermal_credit_note_doc(credit_note, invoices, products, company, ledger, serials=None) -> ThermalDoc:
     """A credit note, or a debit note when the note is inward.
 
     The seller and party come from the first referenced invoice's snapshot, falling
@@ -588,13 +588,15 @@ def thermal_credit_note_doc(credit_note, invoices, products, company, ledger) ->
     product_map = {product.id: product for product in products}
     is_discount = credit_note.credit_note_type == "discount"
     items = []
-    for item in credit_note.items or []:
+    for index, item in enumerate(credit_note.items or []):
         prod = product_map.get(item.product_id)
         name = prod.name if prod else f"Product #{item.product_id}"
         invoice_item = item.invoice_item
+        line_serials = serials[index] if serials else []
         items.append(
             ThermalItem(
                 name=f"Discount on {name}" if is_discount else name,
+                sub_lines=["IMEI/SN: " + ", ".join(line_serials)] if line_serials else [],
                 hsn=(invoice_item.hsn_sac if invoice_item else None) or (prod.hsn_sac if prod else None) or "",
                 rate=float(item.gst_rate or 0),
                 qty=_pdf_display_quantity(item.quantity, getattr(prod, "allow_decimal", None) if prod else None),

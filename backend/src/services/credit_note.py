@@ -12,6 +12,7 @@ from src.models.credit_note import CreditNote, CreditNoteInvoiceRef, CreditNoteI
 from src.models.inventory import Inventory
 from src.models.invoice import Invoice, InvoiceItem
 from src.models.product import Product
+from src.models.product_serial import ProductSerial
 from src.schemas.credit_note import CreditNoteCreate, CreditNoteOut
 from src.services.financial_year import get_active_fy, get_fy_for_date
 from src.services.credit_note_deadline import section34_warning
@@ -53,6 +54,63 @@ def _supplier_return_note(credit_note_number: str) -> str:
     never reverse each other's units.
     """
     return f"Returned to supplier on credit note {credit_note_number}"
+
+
+def credit_note_line_serials(db: Session, cn: CreditNote) -> list[list[str]]:
+    """The serials each line of *cn* took back or sent back, in line order, for its PDF.
+
+    Read from the mark the return stamped on the units. The mark is all there
+    is: a unit returned again on a later note, written off since, or let go by
+    cancelling this note no longer carries it. So a product whose marked units
+    do not add up to what its lines returned prints none, rather than a partial
+    list. A product on two lines is shared out by the bill the unit went out or
+    came in on, and prints none when that cannot tell the lines apart.
+    """
+    items = list(cn.items or [])
+    out: list[list[str]] = [[] for _ in items]
+    product_ids = {item.product_id for item in items if item.product_id}
+    if cn.credit_note_type != "return" or cn.status != "active" or not product_ids:
+        return out
+
+    inward = cn.direction == "inward"
+    mark = (_supplier_return_note if inward else _return_note)(cn.credit_note_number)
+    rows = (
+        db.query(ProductSerial)
+        .filter(
+            ProductSerial.product_id.in_(product_ids),
+            ProductSerial.note == mark,
+            company_scope(ProductSerial.company_id, cn.company_id),
+        )
+        .order_by(ProductSerial.id.asc())
+        .all()
+    )
+    units: dict[int, list[ProductSerial]] = {}
+    for row in rows:
+        units.setdefault(row.product_id, []).append(row)
+    lines: dict[int, list[int]] = {}
+    for index, item in enumerate(items):
+        lines.setdefault(item.product_id, []).append(index)
+
+    for product_id, indexes in lines.items():
+        pool = units.get(product_id, [])
+        if sum(int(items[i].quantity) for i in indexes) != len(pool):
+            continue
+        if len(indexes) == 1:
+            out[indexes[0]] = [row.serial_number for row in pool]
+            continue
+        bills = [items[i].invoice_id for i in indexes]
+        if None in bills or len(set(bills)) != len(bills):
+            continue
+        for i in indexes:
+            # The bill a returned unit went out on is replaced when it is sold again.
+            mine = [
+                row.serial_number
+                for row in pool
+                if (row.purchase_invoice_id if inward else row.sales_invoice_id) == items[i].invoice_id
+            ]
+            if len(mine) == int(items[i].quantity):
+                out[i] = mine
+    return out
 
 
 def _pro_rata(amount: Decimal, before: Decimal, quantity: Decimal, whole: Decimal) -> Decimal:
