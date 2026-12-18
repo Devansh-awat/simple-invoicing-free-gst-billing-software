@@ -9,6 +9,10 @@ description: "Prepare GSTR-3B from your own bills: see your tax estimate, spot w
 
 **GSTR-3B is the monthly summary return of your sales, input tax credit and tax payable.** Monthly filers file it by the 20th of the next month (for December sales, 20 January); small taxpayers on the quarterly scheme (QRMP) have their own dates, which the [GST portal](https://www.gst.gov.in) shows for your return period. Use this worksheet in the week before, to see what your books say, then file on the portal.
 
+::: info For regular GST dealers
+GSTR-3B is filed by regular taxpayers. A business on the **composition scheme** does not file GSTR-1 or GSTR-3B: this page is replaced by [CMP-08 and GSTR-4](./cmp08-gstr4). See [Composition scheme](../settings/composition-scheme).
+:::
+
 ::: danger A worksheet, not a return
 It cannot be filed or uploaded, and there is no JSON export. Values auto-populated on the GST portal take precedence.
 :::

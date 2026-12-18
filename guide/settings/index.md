@@ -13,6 +13,7 @@ Click **Settings** at the bottom of the sidebar. You only see the items your rol
 | [Company](../getting-started/company-setup) | Everyone | Company details, logo, terms, e-way bills and invoice series. |
 | [Marketplace](../marketplace/#connect-your-company) | Admins | Connect to a marketplace and set how orders are handled. |
 | [Printing](./printing) | Everyone | Paper size: A4, A5 and thermal. |
+| [Composition scheme](./composition-scheme) | Admins and managers (under Company → GST registration) | Regular dealer or composition scheme: Bills of Supply, CMP-08 and GSTR-4. |
 | [Sales persons](./sales-persons) | Admins and managers | Pick who made each sale and see each person's sales. |
 | [Email](./email) | Administrators of a self-hosted copy | The mail server used for sending. |
 | [Email History](./email#email-history) | Admins | Every email sent, with its status. |

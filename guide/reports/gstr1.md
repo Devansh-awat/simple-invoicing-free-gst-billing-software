@@ -7,6 +7,10 @@ description: "Export your GSTR-1 JSON file, upload it on the GST portal, and han
 
 **Reports → GSTR-1 Filing** checks your sales for a period and produces the JSON file for the GST portal. It does not file for you and does not connect to the portal. You upload the file yourself.
 
+::: info For regular GST dealers
+GSTR-1 is filed by regular taxpayers. A business on the **composition scheme** does not file GSTR-1 or GSTR-3B: this page is replaced by [CMP-08 and GSTR-4](./cmp08-gstr4). See [Composition scheme](../settings/composition-scheme).
+:::
+
 ## 1. Choose the period
 
 The page opens on last month. A return covers **one whole calendar month**, or **one whole quarter** starting in January, April, July or October if you file quarterly.

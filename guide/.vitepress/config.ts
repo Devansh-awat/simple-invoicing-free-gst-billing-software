@@ -113,6 +113,7 @@ export default defineConfig({
           { text: 'Tax Ledger', link: '/reports/tax-ledger' },
           { text: 'GSTR-1 filing', link: '/reports/gstr1' },
           { text: 'GSTR-3B worksheet', link: '/reports/gstr3b' },
+          { text: 'CMP-08 and GSTR-4 (composition)', link: '/reports/cmp08-gstr4' },
         ],
       },
       { text: 'Marketplace', items: [{ text: 'Trade surplus stock', link: '/marketplace/' }] },
@@ -121,6 +122,7 @@ export default defineConfig({
         items: [
           { text: 'Overview', link: '/settings/' },
           { text: 'Printing and paper size', link: '/settings/printing' },
+          { text: 'Composition scheme', link: '/settings/composition-scheme' },
           { text: 'Sales persons', link: '/settings/sales-persons' },
           { text: 'Email', link: '/settings/email' },
           { text: 'Backups', link: '/settings/backups' },
