@@ -123,6 +123,8 @@ export default defineConfig({
           { text: 'Overview', link: '/settings/' },
           { text: 'Printing and paper size', link: '/settings/printing' },
           { text: 'Composition scheme', link: '/settings/composition-scheme' },
+          { text: 'Document templates', link: '/settings/templates' },
+          { text: 'Template variables', link: '/settings/template-variables' },
           { text: 'Sales persons', link: '/settings/sales-persons' },
           { text: 'Email', link: '/settings/email' },
           { text: 'Backups', link: '/settings/backups' },
