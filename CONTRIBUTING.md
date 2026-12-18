@@ -182,6 +182,18 @@ DATABASE_URL=sqlite:// SECRET_KEY=testing-secret-key python -m pytest --confcutd
 Backend CI starts PostgreSQL 16 and runs the full suite with
 `python -m pytest tests/ -v`.
 
+### All the checks in Docker
+If you have Docker but not PostgreSQL, Python or Node, `docker-compose.test.yml`
+runs the same checks as CI in containers. The test database lives in memory and
+is thrown away. Nothing touches `docker-compose.yml`'s data, ports or network,
+or your `package-lock.json`.
+```bash
+docker compose -f docker-compose.test.yml run --rm backend-tests
+docker compose -f docker-compose.test.yml run --rm frontend-tests
+docker compose -f docker-compose.test.yml run --rm backend-tests tests/api/test_products.py -q
+docker compose -f docker-compose.test.yml down -v
+```
+
 ### Lint/type checks
 ```bash
 cd frontend && npm run build

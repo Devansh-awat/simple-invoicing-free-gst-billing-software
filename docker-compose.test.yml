@@ -1,0 +1,65 @@
+# Run the checks from AGENTS.md in containers, with no local PostgreSQL, Python or Node:
+#
+#   docker compose -f docker-compose.test.yml run --rm backend-tests
+#   docker compose -f docker-compose.test.yml run --rm frontend-tests
+#   docker compose -f docker-compose.test.yml down -v     # clean up
+#
+# It mirrors CI (.github/workflows/backend-ci.yml and frontend-ci.yml): PostgreSQL 16,
+# Python 3.11 with the WeasyPrint libraries and Noto fonts, Node 24. The database lives
+# in memory (tmpfs) and is thrown away, and nothing here touches docker-compose.yml's
+# data, ports or network. The frontend is tested on a copy of ./frontend.
+# Extra pytest arguments go after the service name, e.g.
+#   docker compose -f docker-compose.test.yml run --rm backend-tests tests/services/test_pdf_paper.py -q
+
+name: simple_invoicing_tests
+
+services:
+  test-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: testuser
+      POSTGRES_PASSWORD: testpassword
+      POSTGRES_DB: testdb
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testuser -d testdb"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend-tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    environment:
+      DATABASE_URL: postgresql://testuser:testpassword@test-db:5432/testdb
+      SECRET_KEY: testing-secret-key
+      ENVIRONMENT: development
+    depends_on:
+      test-db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    working_dir: /app
+    entrypoint: ["sh", "-c", "pip install --quiet pytest==9.2.0 pypdf==7.4.0 pytest-xdist==3.9.0 && python -m pytest \"$$@\"", "--"]
+    # No .pytest_cache in your checkout (the image already skips .pyc files).
+    command: ["tests/", "-q", "-n", "auto", "-p", "no:cacheprovider"]
+
+  frontend-tests:
+    image: node:24-alpine
+    working_dir: /app
+    volumes:
+      # Read-only: the sources are copied in, so `npm install` and the build never
+      # rewrite your package-lock.json or write dist/ into your checkout.
+      - ./frontend:/src:ro
+      - frontend_test_node_modules:/app/node_modules
+    command:
+      - sh
+      - -c
+      - >-
+        tar -C /src --exclude=./node_modules --exclude=./dist -cf - . | tar -C /app -xf - &&
+        npm install --no-audit --no-fund && npm test -- --run && npm run build
+
+volumes:
+  frontend_test_node_modules:
