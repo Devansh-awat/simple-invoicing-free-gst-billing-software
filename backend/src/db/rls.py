@@ -69,6 +69,7 @@ DIRECT_TABLES: tuple[str, ...] = (
     "credit_note_items",
     "credit_notes",
     "delivery_challans",
+    "document_templates",
     "email_logs",
     "eway_bill_transporters",
     "financial_years",

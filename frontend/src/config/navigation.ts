@@ -260,6 +260,14 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         description: 'Pick who made each sale and see each person’s sales.',
       },
       {
+        to: '/settings/templates',
+        label: 'Document templates',
+        title: 'Document Templates',
+        icon: FileText,
+        managerOnly: true,
+        description: 'Your own HTML and CSS designs for invoices, bills of supply, quotations, notes and challans.',
+      },
+      {
         to: '/settings/marketplace',
         label: 'Marketplace',
         title: 'Marketplace Settings',

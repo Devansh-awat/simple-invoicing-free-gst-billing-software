@@ -364,6 +364,38 @@ def test_filing_dates_cannot_be_in_the_future(client, books):
     assert response.status_code == 400
 
 
+# --- custom templates on real documents -----------------------------------
+
+def test_default_bill_of_supply_template_prints_the_bill(client, books):
+    _ok(_set_scheme(client))
+    html = (
+        "<h1>{{ document.title }}</h1><p>{{ document.composition_declaration }}</p>"
+        "<p>Mark: {{ custom.mark }}</p><p>{{ customer.name }}</p>"
+        "{% for item in items %}<p>{{ item.name }} {{ item.total }}</p>{% endfor %}<p>Total {{ totals.grand_total }}</p>"
+    )
+    _ok(client.post("/api/document-templates/", json={
+        "name": "Shop letterhead", "document_types": ["bill_of_supply"], "default_for": ["bill_of_supply"],
+        "paper": "a4", "html": html, "css": "h1 { color: #0f766e; }", "custom_fields": {"mark": "Since 1982"},
+    }), 201)
+    bill = _invoice(client, books.buyer, [(books.at18, 2, 100)])
+    text = " ".join(_pdf_text(client.get(f"/api/invoices/{bill['id']}/pdf").content).split())
+    assert "Bill of Supply" in text and COMPOSITION_DECLARATION in text
+    assert "Since 1982" in text and "Local Buyer" in text and "200.00" in text
+
+
+def test_composition_company_cannot_save_tax_variables_or_a_tax_invoice_template(client, books):
+    _ok(_set_scheme(client))
+    response = client.post("/api/document-templates/", json={
+        "name": "x", "document_types": ["bill_of_supply"], "html": "{% for i in items %}{{ i.cgst }}{% endfor %}",
+    })
+    assert response.status_code == 422
+    assert response.json()["detail"]["variable"] == "item.cgst"
+    response = client.post("/api/document-templates/", json={
+        "name": "x", "document_types": ["tax_invoice"], "html": "{{ company.name }}",
+    })
+    assert response.status_code == 400
+
+
 def test_cmp08_starts_on_the_joining_date_and_skips_earlier_quarters(client, books):
     _ok(_set_scheme(client, since="2026-05-01"))
     _invoice(client, books.buyer, [(books.at5, 1, 500)], when="2026-04-20")

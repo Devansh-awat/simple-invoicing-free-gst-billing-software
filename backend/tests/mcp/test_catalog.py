@@ -28,7 +28,7 @@ from src.mcp_server.schema import (
 )
 
 # Measured against the real spec on 2026-09-08.
-EXPECTED_OPERATIONS = 222  # Includes the 12 composition-scheme routes, GET /api/tax-withholding-sections, the four /api/tds routes, the two TCS report routes, the three /api/products/bulk-update routes, the two /api/company/invoice-design routes and the twelve /api/sales-persons routes
+EXPECTED_OPERATIONS = 234  # Includes the 12 composition-scheme routes, the 12 document-template routes, GET /api/tax-withholding-sections, the four /api/tds routes, the two TCS report routes, the three /api/products/bulk-update routes, the two /api/company/invoice-design routes and the twelve /api/sales-persons routes
 EXPECTED_TOOLS = 136  # generated only; `search` and `fetch` are added on top
 # The /api/quotations routes added ten operations and ten tools, and the GSTR-3B
 # worksheet three of each.
@@ -80,8 +80,10 @@ EXPECTED_TOOLS = 136  # generated only; `search` and `fetch` are added on top
 # The GST composition scheme adds 12 operations and no tool: the two
 # /api/company/gst-registration routes (a Settings choice, like invoice design) and the
 # ten /api/ledgers/tax-ledger/composition routes (CMP-08 and GSTR-4 statements, their
-# CSV/JSON/PDF exports and filing records). All are UI-only in v1, for the byte budget.
-EXPECTED_EXCLUDED = 85
+# CSV/JSON/PDF exports and filing records). Document templates add 12 more, the
+# /api/document-templates routes (the template editor). All are UI-only in v1, for
+# the byte budget.
+EXPECTED_EXCLUDED = 97
 EXPECTED_MULTIPART_SKIPPED = 1
 
 

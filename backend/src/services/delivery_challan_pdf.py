@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from src.models.company import CompanyProfile
 from src.models.delivery_challan import DeliveryChallan
 from src.models.product import Product
+from src.services.document_template_store import render_custom
 from src.services.pdf_paper import Paper, is_thermal, render_pdf
 from src.services.pdf_templates.delivery_challan_template import (
     CHALLAN_COPY_LABELS,
@@ -38,6 +39,18 @@ def build_delivery_challan_html(
     )
     company = db.query(CompanyProfile).filter(CompanyProfile.id == company_id).first()
     show_sku = company.show_sku_on_pdf if company else True
+    custom = render_custom(
+        db,
+        company,
+        "delivery_challan",
+        paper,
+        challan,
+        copy_labels=[CHALLAN_COPY_LABELS[i] for i in range(max(1, min(MAX_CHALLAN_COPIES, copies)))],
+        no_tax=True,
+        products={p.id: p for p in products},
+    )
+    if custom is not None:
+        return custom
     if is_thermal(paper):
         count = max(1, min(MAX_CHALLAN_COPIES, copies))
         return build_thermal_copies(

@@ -38,6 +38,7 @@ import TaxLedgerPage from './pages/TaxLedgerPage';
 import Gstr1FilingPage from './pages/Gstr1FilingPage';
 import Gstr3bWorksheetPage from './pages/Gstr3bWorksheetPage';
 import CompositionReturnsPage from './pages/CompositionReturnsPage';
+import DocumentTemplatesPage from './pages/DocumentTemplatesPage';
 import RegularDealerOnly from './components/RegularDealerOnly';
 import TdsReportPage from './pages/TdsReportPage';
 import TcsCollectedPage from './pages/TcsCollectedPage';
@@ -395,6 +396,7 @@ function AppRoutes() {
       <Route path="/settings" element={<SettingsRoute requireCompany={false} setup="redirect"><SettingsOverviewPage /></SettingsRoute>} />
       <Route path="/settings/company" element={<SettingsRoute requireCompany={false} setup="frame"><CompanyPage /></SettingsRoute>} />
       <Route path="/settings/sales-persons" element={<SettingsRoute manager><SalesPersonsPage /></SettingsRoute>} />
+      <Route path="/settings/templates" element={<SettingsRoute manager><DocumentTemplatesPage /></SettingsRoute>} />
       <Route path="/settings/marketplace" element={<SettingsRoute admin><MarketplaceSettingsPage /></SettingsRoute>} />
       <Route path="/settings/email" element={<SettingsRoute platform><SmtpSettingsPage /></SettingsRoute>} />
       <Route path="/settings/email-history" element={<SettingsRoute admin><EmailHistoryPage /></SettingsRoute>} />

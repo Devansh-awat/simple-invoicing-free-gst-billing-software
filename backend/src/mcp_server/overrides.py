@@ -48,6 +48,10 @@ EXCLUDED_PATH_PREFIXES: tuple[str, ...] = (
     # stays inside its byte budget. Bills of supply still come through
     # invoices_create, and company_get_profile shows the registration type.
     "/api/ledgers/tax-ledger/composition",
+    # Document templates: the HTML/CSS editor, its previews and import/export. A
+    # Settings editor, UI-only in v1 for the same byte budget. Documents rendered
+    # with a template still come through the existing PDF and share tools.
+    "/api/document-templates",
 )
 
 EXCLUDED_OPERATIONS: frozenset[tuple[str, str]] = frozenset(

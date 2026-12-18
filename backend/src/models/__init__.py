@@ -25,6 +25,7 @@ from src.models.company_term import CompanyTerm
 from src.models.eway_bill import EwayBillTransporter
 from src.models.sales_person import SalesPerson
 from src.models.composition_return import CompositionReturnFiling
+from src.models.document_template import DocumentTemplate
 from src.models.api_key import ApiKey
 from src.models.share_link import ShareLink
 from src.models.oauth import (

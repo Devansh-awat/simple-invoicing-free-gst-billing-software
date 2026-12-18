@@ -6167,6 +6167,117 @@ a.invoice-row {
   background: rgb(var(--rgb-danger) / 0.2);
 }
 
+/* Document templates editor */
+.tpl-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .tpl-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tpl-code {
+  width: 100%;
+  min-height: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgb(var(--rgb-bg) / 0.6);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  tab-size: 2;
+  resize: vertical;
+}
+
+.tpl-code--css {
+  min-height: 180px;
+}
+
+.tpl-palette {
+  position: sticky;
+  top: calc(var(--app-header-height) + 12px);
+  max-height: calc(100vh - var(--app-header-height) - 24px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.tpl-palette h4 {
+  margin: 14px 0 6px;
+  font-size: 0.78rem;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.tpl-var {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tpl-var:hover,
+.tpl-var:focus-visible {
+  background: rgb(var(--rgb-overlay) / 0.06);
+}
+
+.tpl-var code {
+  font-size: 0.78rem;
+  color: var(--accent);
+}
+
+.tpl-var small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.tpl-preview {
+  width: 100%;
+  height: 640px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.tpl-error {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgb(var(--rgb-danger) / 0.14);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.tpl-list {
+  display: grid;
+  gap: 10px;
+}
+
+.tpl-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
 
 /* The rail is desktop-only: the mobile drawer is always full width, so every
    rule below stays inside this breakpoint. */

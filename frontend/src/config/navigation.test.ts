@@ -505,8 +505,9 @@ describe('GST registration type (composition scheme)', () => {
     expect(reportLinks(true)).not.toContain('/gstr3b');
   });
 
-  it('titles the new page', () => {
+  it('titles the new pages', () => {
     expect(resolveDocumentTitle('/composition-returns')).toContain('Composition Returns');
+    expect(resolveDocumentTitle('/settings/templates')).toContain('Document Templates');
   });
 });
 
