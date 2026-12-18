@@ -22,6 +22,8 @@ from src.models.quotation import DOCUMENT_PROFORMA, STATUS_CANCELLED, Quotation
 from src.services.gst_tax_service import india_today, invoice_is_interstate, to_india_date
 
 from .builders import (
+    build_no_tax_colgroup,
+    is_bill_of_supply,
     terms_lines,
     _address_html,
     _amount_in_words_indian,
@@ -46,6 +48,13 @@ from .purchase_template import _extract_pan_from_gstin, _is_interstate_supply
 NOT_A_TAX_INVOICE_NOTE = (
     "This is not a tax invoice and cannot be used to claim input tax credit. "
     "GST shown is an estimate. A tax invoice will be issued at the time of supply."
+)
+# The same note for a composition dealer, who charges no GST and issues a bill of
+# supply instead (rule 49).
+NOT_A_TAX_INVOICE_NOTE_COMPOSITION = (
+    "This is not a tax invoice and cannot be used to claim input tax credit. "
+    "Composition taxable person, not eligible to collect tax on supplies. "
+    "A bill of supply will be issued at the time of supply."
 )
 
 
@@ -138,7 +147,9 @@ def _build_quotation_html(
         if place_of_supply
         else ""
     )
-    tax_inclusive = bool(quotation.tax_inclusive)
+    # Set by the caller for a composition dealer's quotation: no GST anywhere on it.
+    no_tax = is_bill_of_supply(quotation)
+    tax_inclusive = bool(quotation.tax_inclusive) and not no_tax
     product_map = {product.id: product for product in products}
     expired = quotation.is_expired_on(today)
     cancelled = quotation.status == STATUS_CANCELLED
@@ -163,7 +174,7 @@ def _build_quotation_html(
           <td class="right">{quantity}</td>
           <td>{unit}</td>
           <td class="right">{_fmt_currency(_pdf_unit_price(item, tax_inclusive=tax_inclusive), currency)}</td>
-          {_build_pdf_tax_row_cells(item, currency, interstate_supply, compact=compact)}
+          {"" if no_tax else _build_pdf_tax_row_cells(item, currency, interstate_supply, compact=compact)}
           <td class="right">{_fmt_currency(float(item.line_total), currency)}</td>
         </tr>"""
 
@@ -486,7 +497,7 @@ def _build_quotation_html(
 
   <section>
     <table class="sheet__table">
-      {_build_pdf_table_colgroup(interstate_supply, show_sku=show_sku, compact=compact)}
+      {build_no_tax_colgroup(show_sku) if no_tax else _build_pdf_table_colgroup(interstate_supply, show_sku=show_sku, compact=compact)}
       <thead>
         <tr>
           <th>#</th>
@@ -495,8 +506,8 @@ def _build_quotation_html(
           <th>HSN/SAC</th>
           <th class="right">Qty</th>
           <th>Unit</th>
-          <th class="right">Unit Price<br><span style="font-size: 6px; font-weight: 500; text-transform: none;">{"(with tax)" if tax_inclusive else "(without tax)"}</span></th>
-          {_build_pdf_tax_header_cells(interstate_supply, compact=compact)}
+          <th class="right">Unit Price<br><span style="font-size: 6px; font-weight: 500; text-transform: none;">{"" if no_tax else "(with tax)" if tax_inclusive else "(without tax)"}</span></th>
+          {"" if no_tax else _build_pdf_tax_header_cells(interstate_supply, compact=compact)}
           <th class="right">Amount</th>
         </tr>
       </thead>
@@ -509,10 +520,10 @@ def _build_quotation_html(
   <section class="sheet__footer">
     <div>{_bank_details_html(quotation, bank_accounts or [])}</div>
     <div class="sheet__totals">
-      <p class="eyebrow">Estimated tax</p>
+      <p class="eyebrow">{"Totals" if no_tax else "Estimated tax"}</p>
       {_build_taxable_html(quotation, currency)}
-      {_build_pdf_tax_breakup_rows(quotation, currency)}
-      <p>Total estimated GST: {_fmt_currency(float(quotation.total_tax_amount or 0), currency)}</p>
+      {"" if no_tax else _build_pdf_tax_breakup_rows(quotation, currency)}
+      {"" if no_tax else f"<p>Total estimated GST: {_fmt_currency(float(quotation.total_tax_amount or 0), currency)}</p>"}
       {_build_invoice_discount_html(quotation, currency)}
       {_build_tcs_html(quotation, currency)}
       {round_off_html}
@@ -525,7 +536,7 @@ def _build_quotation_html(
 
   {terms_html}
 
-  <p class="sheet__fixed-note">{NOT_A_TAX_INVOICE_NOTE}{validity_sentence}</p>
+  <p class="sheet__fixed-note">{NOT_A_TAX_INVOICE_NOTE_COMPOSITION if no_tax else NOT_A_TAX_INVOICE_NOTE}{validity_sentence}</p>
 </div>
 </body>
 </html>"""

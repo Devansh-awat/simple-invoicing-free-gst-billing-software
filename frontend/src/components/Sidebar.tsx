@@ -11,6 +11,8 @@ import { useAuth } from '../context/AuthContext';
 import { useSidebarStore } from '../store/useSidebarStore';
 import type { SalesPersonsSetting } from '../features/salesPersons/report';
 import { companySetupQuery } from '../lib/companySetupQuery';
+import { isComposition, schemeBadge } from '../features/composition/composition';
+import type { CompanyProfile } from '../types/api';
 
 interface SidebarProps {
   isOpen?: boolean;
@@ -41,7 +43,9 @@ export default function Sidebar({ isOpen = false, onClose, onOpen }: SidebarProp
     canManagePlatform,
     companyQuery.data?.enable_tcs === true,
     (companyQuery.data as SalesPersonsSetting | undefined)?.enable_sales_persons === true,
+    isComposition(companyQuery.data as CompanyProfile | undefined),
   );
+  const scheme = schemeBadge(companyQuery.data as CompanyProfile | undefined);
 
   // Escape-to-close lives in Layout, which owns the drawer state.
 
@@ -256,6 +260,18 @@ export default function Sidebar({ isOpen = false, onClose, onOpen }: SidebarProp
           restoreDrawerAfterCompanyDialog.current = false;
         }}
       />
+
+      {scheme && !setupRequired && (
+        <Link
+          to="/settings/company#gst-registration"
+          className="sidebar__scheme"
+          title="This company issues Bills of Supply and files CMP-08 and GSTR-4. Change it in Company settings."
+          onClick={() => onClose?.()}
+        >
+          <span className="sidebar__scheme-dot" aria-hidden="true" />
+          <span className="sidebar__scheme-label">{scheme}</span>
+        </Link>
+      )}
 
       <div className="sidebar__footer">
         {renderLeaf(SETTINGS_ENTRY, ' sidebar__link--settings')}

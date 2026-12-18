@@ -9,7 +9,11 @@ from src.core.validation import GST_STATE_NAMES
 from src.services.gst_tax_service import invoice_is_interstate
 from src.services.line_serials import serials_by_line
 
+from src.services.composition import BILL_OF_SUPPLY_TITLE, COMPOSITION_DECLARATION
+
 from .builders import (
+    build_no_tax_colgroup,
+    is_bill_of_supply,
     TERMS_FLOW_MIN_CHARS,
     terms_lines,
     _address_html,
@@ -119,8 +123,14 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
         source_challan_line = (
             f"<p>Against delivery challan {_e(source_challan.challan_number)}{challan_date}</p>"
         )
-    tax_header_cells = _build_pdf_tax_header_cells(interstate_supply, compact=compact)
-    table_colgroup = _build_pdf_table_colgroup(interstate_supply, show_sku=show_sku, compact=compact)
+    # A bill of supply (composition dealer) prints no GST column, rate or amount.
+    no_tax = is_bill_of_supply(invoice)
+    tax_header_cells = "" if no_tax else _build_pdf_tax_header_cells(interstate_supply, compact=compact)
+    table_colgroup = (
+        build_no_tax_colgroup(show_sku)
+        if no_tax
+        else _build_pdf_table_colgroup(interstate_supply, show_sku=show_sku, compact=compact)
+    )
 
     product_map = {p.id: p for p in products}
     line_serials = serials_by_line(list(invoice.items or []), serials)
@@ -139,7 +149,7 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
         hsn = _e(item.hsn_sac or (prod.hsn_sac if prod else None) or "N/A")
         unit = _e(_pdf_display_unit(getattr(prod, "unit", None) if prod else None))
         quantity_display = _pdf_display_quantity(item.quantity, getattr(prod, "allow_decimal", None) if prod else None)
-        tax_row_cells = _build_pdf_tax_row_cells(item, currency, interstate_supply, compact=compact)
+        tax_row_cells = "" if no_tax else _build_pdf_tax_row_cells(item, currency, interstate_supply, compact=compact)
 
         item_discount_html = _build_item_discount_html(item, currency, tax_inclusive=tax_inclusive)
 
@@ -172,7 +182,7 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
         </tr>"""
 
     # Dynamic unit price column header based on tax_inclusive preference
-    unit_price_header_label = "(with tax)" if tax_inclusive else "(without tax)"
+    unit_price_header_label = "" if no_tax else "(with tax)" if tax_inclusive else "(without tax)"
     # Build company header area with optional logo
     company_header_html = ""
     if invoice.company_logo_data and invoice.company_logo_mime_type:
@@ -240,7 +250,15 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
     </div>{ship_to_html}
   </div>"""
 
-    invoice_title = "Tax Invoice" if invoice.ledger_gst else "Sales Invoice"
+    invoice_title = (
+        BILL_OF_SUPPLY_TITLE if no_tax else "Tax Invoice" if invoice.ledger_gst else "Sales Invoice"
+    )
+    # Inline-styled so a regular invoice's HTML stays byte-identical (golden tests).
+    declaration_html = (
+        '\n  <p class="invoice-declaration" style="text-align: center; font-size: 9px; font-weight: 600; '
+        f'color: #1f2937; margin: -10px 0 12px 0;">{_e(COMPOSITION_DECLARATION)}</p>'
+        if no_tax else ""
+    )
 
     round_off_amount = float(invoice.round_off_amount or 0)
     show_round_off = bool(invoice.apply_round_off and round_off_amount != 0)
@@ -248,7 +266,14 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
         f'<p>Round off: {_fmt_currency(round_off_amount, currency)}</p>' if show_round_off else ''
     )
     invoice_discount_label = _build_invoice_discount_html(invoice, currency)
-    tax_breakup_rows = _build_pdf_tax_breakup_rows(invoice, currency)
+    tax_breakup_rows = "" if no_tax else _build_pdf_tax_breakup_rows(invoice, currency)
+    total_tax_html = (
+        "" if no_tax
+        else f"<p>Total tax: {_fmt_currency(float(invoice.total_tax_amount or 0), currency)}</p>"
+    )
+    reverse_charge_html = (
+        "" if no_tax else '<p class="invoice-reverse-charge">Tax payable on reverse charge: No</p>'
+    )
     payment_details_html = _build_pdf_payment_details_html(invoice_bank_accounts, pay_qr_html)
     payment_section_html = (
         f"""<div class="invoice-sheet__payment">
@@ -684,7 +709,7 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
 <body>
 <div class="invoice-sheet">
   <div class="copy-label">{copy_label}</div>
-  <div class="invoice-title">{invoice_title}</div>
+  <div class="invoice-title">{invoice_title}</div>{declaration_html}
   {invoice_cancellation_html(invoice)}
   <header class="invoice-sheet__header">
     <div>
@@ -697,7 +722,7 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
     </div>
     <div class="invoice-sheet__meta">
       <span class="invoice-badge">{voucher_label}</span>
-      <h2>Invoice {_e(inv_number)}</h2>
+      <h2>{"Bill" if no_tax else "Invoice"} {_e(inv_number)}</h2>
       <p>Date: {inv_date}</p>
       {due_date_line}
       {place_of_supply_line}
@@ -736,17 +761,17 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
   <section class="invoice-sheet__footer">
     {payment_section_html}
     <div class="invoice-sheet__totals">
-      <p class="eyebrow">Tax breakup</p>
+      <p class="eyebrow">{"Totals" if no_tax else "Tax breakup"}</p>
       {_build_taxable_html(invoice, currency)}
       {tax_breakup_rows}
-      <p>Total tax: {_fmt_currency(float(invoice.total_tax_amount or 0), currency)}</p>
+      {total_tax_html}
       {invoice_discount_label}
       {_build_tcs_html(invoice, currency)}
       {round_off_html}
       <p class="eyebrow" style="margin-top: 10px;">{'Cancelled invoice total' if cancelled else 'Total due'}</p>
       <p class="invoice-sheet__total-value">{_fmt_currency(float(invoice.total_amount), currency)}</p>
       <p class="invoice-amount-words">{_amount_in_words_indian(float(invoice.total_amount), currency)}</p>
-      <p class="invoice-reverse-charge">Tax payable on reverse charge: No</p>
+      {reverse_charge_html}
     </div>
   </section>
 {closing_html}

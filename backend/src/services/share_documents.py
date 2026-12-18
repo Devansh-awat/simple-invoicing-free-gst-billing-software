@@ -42,6 +42,7 @@ from src.models.payment import Payment, PaymentInvoiceAllocation
 from src.models.product import Product
 from src.models.quotation import DOCUMENT_PROFORMA, STATUS_CANCELLED, STATUS_CONVERTED, STATUS_DECLINED, Quotation
 from src.models.share_link import ShareLink
+from src.services.composition import is_composition
 from src.services.gst_tax_service import india_today
 from src.services.invoice_payments import InvoicePaymentSummary, build_invoice_payment_summaries
 from src.services.pdf_paper import Paper, ReportPaper, is_thermal, render_pdf, resolve_paper
@@ -696,6 +697,8 @@ def build_quotation_html(db: Session, company_id: int, quotation_id: int, *, pap
     product_ids = {item.product_id for item in quotation.items}
     products = db.query(Product).filter(Product.id.in_(product_ids)).all() if product_ids else []
     company = _company(db, company_id)
+    # Not stored: a composition dealer's quotation prints no GST (see quotation_template).
+    quotation.bill_of_supply = is_composition(company)
     # Bank details print on a proforma only, and no UPI or pay QR on either. The
     # template takes neither, so there is nothing here to get wrong.
     accounts = invoice_bank_accounts(db, company_id) if quotation.document_type == DOCUMENT_PROFORMA else []

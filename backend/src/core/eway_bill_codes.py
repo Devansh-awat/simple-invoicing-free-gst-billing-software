@@ -39,6 +39,8 @@ INVOICE_SUB_SUPPLY_CODES = {
 # 4 Job Work, 5 For Own Use, 6 Job work Returns, 7 Sales Return, 8 Others,
 # 9 SKD/CKD/Lots, 10 Line Sales, 11 Recipient Not Known, 12 Exhibition or Fairs.
 DOC_TYPE_TAX_INVOICE = "INV"
+# A composition dealer's sale (rule 138 still applies to them, on the bill of supply).
+DOC_TYPE_BILL_OF_SUPPLY = "BIL"
 DOC_TYPE_DELIVERY_CHALLAN = "CHL"
 SUB_SUPPLY_JOB_WORK = "4"
 SUB_SUPPLY_FOR_OWN_USE = "5"

@@ -15,6 +15,7 @@ from src.services.line_serials import serials_by_line as _serials_by_line
 
 from .builders import terms_lines as printed_terms_lines
 from .builders import (
+    is_bill_of_supply,
     _amount_in_words_indian,
     _e,
     _fmt_currency,
@@ -273,13 +274,19 @@ def totals_lines(invoice: Invoice, interstate_supply: bool) -> list[TotalLine]:
     """
     lines: list[TotalLine] = []
     taxable = Decimal(str(invoice.taxable_amount or 0))
+    # A bill of supply has no tax lines; its taxable value is the value of supply.
+    no_tax = is_bill_of_supply(invoice)
+    value_label = "Value of supply" if no_tax else "Taxable value"
     if shows_discount_before_tax(invoice):
         discount = bill_discount_total(invoice)
         lines.append(TotalLine("Subtotal", float(_money(taxable + discount))))
         lines.append(TotalLine(bill_discount_label(invoice), -float(discount)))
-        lines.append(TotalLine("Taxable value", float(taxable), bold=True))
+        lines.append(TotalLine(value_label, float(taxable), bold=True))
     else:
-        lines.append(TotalLine("Taxable value", float(taxable)))
+        lines.append(TotalLine(value_label, float(taxable)))
+    if no_tax:
+        lines.extend(after_tax_lines(invoice))
+        return lines
     tax = bill_tax(invoice, interstate_supply)
     if interstate_supply:
         lines.append(TotalLine("IGST", float(tax.igst)))

@@ -59,6 +59,11 @@ class Invoice(Base):
     company_account_number = Column(String, nullable=True)
     company_ifsc_code = Column(String, nullable=True)
     voucher_type = Column(String, nullable=False, default="sales")
+    # A bill of supply (section 31(3)(c) CGST Act, rule 49): a sale by a composition
+    # dealer, which charges no GST. Fixed when the bill is first saved as a sale, from
+    # the company's registration type then, so switching schemes never rewrites
+    # bills already issued. False on purchases and on every bill before the column.
+    bill_of_supply = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Two-digit GST state code. Decides CGST/SGST or IGST on a sale. NULL on
     # purchases and on sales made before the column existed, which read the
     # state from the two GSTINs (see gst_tax_service.invoice_is_interstate).
@@ -160,6 +165,11 @@ class InvoiceItem(Base):
     quantity = Column(Numeric(12, 3), nullable=False)
     unit_price = Column(Numeric(10, 2), nullable=False)
     gst_rate = Column(Numeric(5, 2), nullable=False, default=0)
+    # On a bill of supply line only: the product's GST rate when the line was saved.
+    # Never charged (gst_rate is 0 on such a line); CMP-08 reads it to tell a product
+    # set to 0% (exempt or nil rated, which a trader pays no composition tax on)
+    # from a taxable one. NULL everywhere else.
+    catalogue_gst_rate = Column(Numeric(5, 2), nullable=True)
     taxable_amount = Column(Numeric(10, 2), nullable=False, default=0)
     tax_amount = Column(Numeric(10, 2), nullable=False, default=0)
     cgst_amount = Column(Numeric(10, 2), nullable=False, default=0)

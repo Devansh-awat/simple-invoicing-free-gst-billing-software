@@ -61,6 +61,7 @@ import {
 } from '../../utils/invoiceRepeat';
 import { EMPTY_TCS_FORM, buildTcsPayload, effectiveTcsRate, findTcsSection, reconcileTcsSection, tcsFormForCopy, tcsFormFromDocument, tcsFormOnBuyerChange, tcsTotalsInput, type TcsFormState } from './tcsForm';
 import { editingInvoiceTitle } from './editingTitle';
+import { billCarriesTax, BILL_OF_SUPPLY, isComposition } from '../../features/composition/composition';
 import { duplicatedFromFields } from './duplicatedFrom';
 import { lineNeedsSerials, unserialedProductIds } from './serialLines';
 import TcsFields from './components/TcsFields';
@@ -106,6 +107,7 @@ import { hasFinePointer, shouldAutofocusCustomer, urlBlocksCustomerAutofocus } f
 import { billingAsLine, isDefaultEntry, savedDocumentsLabel, savedDocumentsRoute, totalBarLabel } from './composerMobile';
 import {
   initialLineDetails,
+  interstateBillOfSupplyWarning,
   keepLineDetailsOpen as keptLineDetailsOpen,
   lineDetailsOpen,
   lineGstLabel,
@@ -129,7 +131,7 @@ import CustomerNotice from './components/CustomerNotice';
 import { itemNotice, itemProblem, linePickedWith, lineUnpicked, nextUnsavedLineId, priceAfterAdd, recheckTypedLines, sheetPriceFromLine, type TypedItemCheck } from './typedItem';
 import TypedItemNotice from './components/TypedItemNotice';
 import BilledRateNote from './components/BilledRateNote';
-import { billedRateChange, lineAtCurrentRate, lineGstRateFor, savedLineGstRate, savedRateAfterPick, withEditGstRates } from './billedRate';
+import { billedRateChange, lineAtCurrentRate, lineGstRateFor as billedLineGstRate, savedLineGstRate, savedRateAfterPick, withEditGstRates } from './billedRate';
 import { createItem, lineDiscountType, type InvoiceFormItem } from './types';
 import { allowDecimalsPayload, canEditProducts } from './allowDecimals';
 import { useAuth } from '../../context/AuthContext';
@@ -338,6 +340,9 @@ export default function InvoicesPage() {
   const [scanTargetItemId, setScanTargetItemId] = useState<number | null>(null);
   const [editingInvoiceId, setEditingInvoiceId] = useState<number | null>(null);
   const [editingInvoiceNumber, setEditingInvoiceNumber] = useState<string | null>(null);
+  /* What the invoice being edited was when it was saved: a bill of supply stays one, and
+     an old tax invoice keeps its tax even after the company moved to the composition scheme. */
+  const [editingSavedKind, setEditingSavedKind] = useState<Pick<Invoice, 'id' | 'voucher_type' | 'bill_of_supply'> | null>(null);
   /** Products the invoice being edited billed without serials (#1104). Read only while editing. */
   const [editUnserialedProductIds, setEditUnserialedProductIds] = useState<number[]>([]);
   /** The form follows the backend: on an edit, a product the invoice billed without serials takes none. */
@@ -747,6 +752,14 @@ export default function InvoicesPage() {
   const composerInterstateSupply = takesPlaceOfSupply(voucherType) && placeOfSupply
     ? isInterstatePlaceOfSupply(placeOfSupply, company?.gst)
     : isInterstateSupply(company?.gst, selectedLedger?.gst);
+
+  /* Composition scheme: a bill of supply (and its quotation) charges no GST, whatever
+     the product's rate. Every total, line amount and hint below reads the rate here. */
+  const savedKind = editingSavedKind && editingSavedKind.id === editingInvoiceId ? editingSavedKind : null;
+  const chargesGst = billCarriesTax({ voucherType, isQuote, company, existing: savedKind });
+  const isBillOfSupply = !chargesGst && voucherType === 'sales' && !isQuote;
+  const lineGstRateFor = (line: Parameters<typeof billedLineGstRate>[0], product: Parameters<typeof billedLineGstRate>[1]) =>
+    chargesGst ? billedLineGstRate(line, product) : 0;
 
   const firstItem = items[0];
   const firstProduct = products.find((p) => p.id === Number(firstItem?.productId));
@@ -1960,7 +1973,7 @@ export default function InvoicesPage() {
         valid_until: validUntil || null,
         place_of_supply: placeOfSupply || null,
         reference_notes: referenceNotes.trim() || null,
-        tax_inclusive: taxInclusive,
+        tax_inclusive: chargesGst && taxInclusive,
         apply_round_off: applyRoundOff,
         discount_type: invoiceDiscountType || null,
         discount_value: invoiceDiscountValue ? Number(invoiceDiscountValue) : null,
@@ -2008,6 +2021,7 @@ export default function InvoicesPage() {
     setError('');
     setSuccess('');
     setEditingInvoiceId(invoice.id);
+    setEditingSavedKind({ id: invoice.id, voucher_type: invoice.voucher_type, bill_of_supply: invoice.bill_of_supply ?? false });
     setEditingInvoiceNumber(invoice.invoice_number);
     setChallanConversion(null);
     setChallanConversionOutOfDate(false);
@@ -2327,7 +2341,7 @@ export default function InvoicesPage() {
         due_date: resolvedDueDate ?? invoiceDate,
         supplier_invoice_number: voucherType === 'purchase' ? (supplierInvoiceNumber.trim() || null) : null,
         reference_notes: isSaleLike ? (referenceNotes.trim() || null) : null,
-        tax_inclusive: taxInclusive,
+        tax_inclusive: chargesGst && taxInclusive,
         apply_round_off: applyRoundOff,
         discount_type: invoiceDiscountType || null,
         discount_value: invoiceDiscountValue ? Number(invoiceDiscountValue) : null,
@@ -2909,6 +2923,7 @@ export default function InvoicesPage() {
         <PlaceOfSupplyLine
           code={placeOfSupply}
           interstate={composerInterstateSupply}
+          chargesGst={chargesGst}
           onChange={() => {
             setPlaceOfSupplyChangeFor(selectedLedgerId);
             setFocusTargetId('invoice-place-of-supply');
@@ -3065,7 +3080,7 @@ export default function InvoicesPage() {
           product is made from the picker's "+ Add new item". */}
       <div className="line-items__header">
         <p className="eyebrow" style={{ margin: 0 }}>Items</p>
-        {taxInclusive ? (
+        {taxInclusive && chargesGst ? (
           <PricesIncludeGstNote
             onChange={() => {
               openMoreOptions();
@@ -3337,7 +3352,7 @@ export default function InvoicesPage() {
                   line and in the totals (#1214). "GST 5%" over the amount on a
                   phone, a GST and an Amount column wider (#1219). */}
               <div className="line-item__price">
-                {selectedProduct ? (
+                {selectedProduct && chargesGst ? (
                   <span className="line-item__gst">{lineGstLabel(gstRate)}</span>
                 ) : null}
                 <span className="line-item__amount">
@@ -3507,6 +3522,27 @@ export default function InvoicesPage() {
           )}
 
           <p className="muted-text composer-billing-line" data-testid="composer-billing-line">{billingAsLine(company?.name, company?.gst)}</p>
+
+          {voucherType === 'purchase' && isComposition(company) ? (
+            <p className="scheme-note scheme-note--info composer-scheme-note" role="note" data-testid="composer-no-itc">
+              <span>
+                Composition scheme: record the supplier&apos;s GST as billed, but it is <strong>not input tax credit</strong>.
+                It is part of the cost of the purchase and is never set off against your CMP-08 tax (section 10(4)).
+              </span>
+            </p>
+          ) : null}
+          {!chargesGst ? (
+            <p className="scheme-note composer-scheme-note" role="note" data-testid="composer-bill-of-supply">
+              <span>
+                <strong>{isBillOfSupply ? BILL_OF_SUPPLY : 'Composition scheme'}:</strong> no GST is charged.
+              </span>
+            </p>
+          ) : null}
+          {interstateBillOfSupplyWarning(isBillOfSupply, composerInterstateSupply) ? (
+            <p className="field-warning" role="alert" data-testid="composer-interstate-bill-of-supply">
+              {interstateBillOfSupplyWarning(isBillOfSupply, composerInterstateSupply)}
+            </p>
+          ) : null}
 
           {repeatAlreadyMade ? (
             <div className="repeat-notice repeat-notice--error" role="alert" data-testid="repeat-already-made">
@@ -3735,7 +3771,9 @@ export default function InvoicesPage() {
                   inputRef: billDiscountInputRef,
                 }}
                 taxableAmount={totals.taxableAmount}
-                gstRows={composerInterstateSupply
+                gstRows={!chargesGst
+                  ? []
+                  : composerInterstateSupply
                   ? [{ label: 'IGST', amount: gstHeads(totals.taxAmount, true).igstAmount }]
                   : [
                     { label: 'CGST', amount: gstHeads(totals.taxAmount, false).cgstAmount },
@@ -4006,7 +4044,7 @@ export default function InvoicesPage() {
                   ) : null}
                 </div>
 
-                <TaxInclusiveToggle
+                {chargesGst ? <TaxInclusiveToggle
                   id="invoice-tax-inclusive"
                   checked={taxInclusive}
                   onChange={(checked) => {
@@ -4015,7 +4053,7 @@ export default function InvoicesPage() {
                   }}
                   example={firstLineGstExample}
                   rowClassName="composer-setting-target"
-                />
+                /> : null}
 
                 {showsStockQuickAction(voucherType) ? (
                   <button type="button" className="link-button link-button--tap composer-more-options__stock" onClick={() => openStockUpdateModal()}>

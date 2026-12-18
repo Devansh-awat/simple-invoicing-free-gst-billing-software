@@ -10,6 +10,7 @@ from src.core.currency import format_currency as _fmt_currency, format_inr as _f
 
 from src.models.company_account import CompanyAccount
 from src.models.invoice import Invoice, InvoiceItem
+from src.services.composition import COMPOSITION_DECLARATION
 from src.services.gst_tax_service import to_india_date
 from src.services.invoice_discounts import (
     bill_discount_total,
@@ -211,6 +212,27 @@ def shows_discount_before_tax(document) -> bool:
     return takes_discount_before_tax(document) and bill_discount_total(document) > 0
 
 
+def is_bill_of_supply(document) -> bool:
+    """A composition dealer's sale (rule 49): no GST column, rate or amount anywhere."""
+    return bool(getattr(document, "bill_of_supply", False))
+
+
+def composition_declaration_html(css_class: str = "composition-declaration") -> str:
+    """The words rule 5 puts at the top of every bill of supply, verbatim."""
+    return f'<p class="{css_class}">{_e(COMPOSITION_DECLARATION)}</p>'
+
+
+# Bill of supply columns: #, item, [sku], hsn, qty, unit, price, amount. No tax.
+_NO_TAX_COLUMN_WIDTHS: dict[bool, list[int]] = {
+    True: [4, 40, 10, 10, 8, 7, 10, 11],
+    False: [4, 48, 10, 8, 8, 10, 12],
+}
+
+
+def build_no_tax_colgroup(show_sku: bool = True) -> str:
+    return _colgroup(_NO_TAX_COLUMN_WIDTHS[show_sku])
+
+
 def _build_taxable_html(document, currency: str | None) -> str:
     """The totals box's first lines.
 
@@ -219,14 +241,18 @@ def _build_taxable_html(document, currency: str | None) -> str:
     is read before the GST it reduced.
     """
     taxable = float(document.taxable_amount or 0)
+    # A bill of supply has no tax, so "taxable" would suggest one: it is the value.
+    value_label = "Value of supply" if is_bill_of_supply(document) else "Taxable value"
     if not shows_discount_before_tax(document):
+        if is_bill_of_supply(document):
+            return f"<p>{value_label}: {_fmt_currency(taxable, currency)}</p>"
         return f"<p>Taxable: {_fmt_currency(taxable, currency)}</p>"
     discount = bill_discount_total(document)
     subtotal = float(_money(Decimal(str(document.taxable_amount or 0)) + discount))
     return (
         f"<p>Subtotal: {_fmt_currency(subtotal, currency)}</p>\n"
         f"      <p>{bill_discount_label(document)}: -{_fmt_currency(float(discount), currency)}</p>\n"
-        f"      <p><b>Taxable value: {_fmt_currency(taxable, currency)}</b></p>"
+        f"      <p><b>{value_label}: {_fmt_currency(taxable, currency)}</b></p>"
     )
 
 

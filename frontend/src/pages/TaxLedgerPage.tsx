@@ -583,7 +583,9 @@ function TaxLedgerFilters({
       </article>
       )}
 
-      {failed ? null : (
+      {failed ? null : taxLedger?.itc_eligible === false ? (
+      <NoItcPanel note={taxLedger.itc_note ?? null} />
+      ) : (
       <TaxLiabilityPanel
         liability={taxLedger?.liability ?? null}
         voucherType={voucherType}
@@ -592,6 +594,30 @@ function TaxLedgerFilters({
       />
       )}
     </>
+  );
+}
+
+/* A composition dealer has no input tax credit and no set-off: the GST on its
+   purchase bills is a cost, and its own tax is paid through CMP-08. */
+function NoItcPanel({ note }: { note: string | null }) {
+  return (
+    <article className="panel stack">
+      <div className="panel__header">
+        <div>
+          <p className="eyebrow">Liability</p>
+          <h2 className="nav-panel__title">No input tax credit under the composition scheme</h2>
+        </div>
+      </div>
+      <div className="scheme-note" role="note">
+        <div>
+          <p>{note ?? 'A composition dealer cannot claim input tax credit, so GST on purchases is not set off.'}</p>
+          <p>
+            The tax you owe is worked out on the <Link to="/composition-returns">CMP-08 &amp; GSTR-4</Link> page, at
+            your composition rate on turnover.
+          </p>
+        </div>
+      </div>
+    </article>
   );
 }
 

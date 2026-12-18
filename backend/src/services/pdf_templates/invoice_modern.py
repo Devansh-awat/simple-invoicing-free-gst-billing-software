@@ -15,7 +15,11 @@ from src.models.company_account import CompanyAccount
 from src.models.invoice import Invoice
 from src.models.product import Product
 
+from src.services.composition import BILL_OF_SUPPLY_TITLE
+
 from .builders import (
+    composition_declaration_html,
+    is_bill_of_supply,
     _build_pdf_payment_details_html,
     terms_flow_after_signature,
     _e,
@@ -58,6 +62,8 @@ from src.services.pdf_paper import page_css
 # 10,79,892.00, amount 1,41,58,584.00) did not fit her 8.5% / 10% columns.
 MODERN_COLUMNS_INTRA = [3.5, 22, 7.5, 7.5, 9, 11, 4.5, 9.5, 4.5, 9.5, 11.5]
 MODERN_COLUMNS_INTER = [4, 31, 7.5, 7.5, 9, 11, 6, 11, 13]
+# A bill of supply: #, Item, HSN/SAC, Qty, Rate, Amount.
+MODERN_COLUMNS_NO_TAX = [4, 46, 10, 12, 13, 15]
 # HSN/SAC, Taxable value, <tax columns>, Total tax
 MODERN_HSN_COLUMNS_INTRA = [12, 18, 10, 15, 10, 15, 20]
 MODERN_HSN_COLUMNS_INTER = [18, 22, 16, 22, 22]
@@ -101,6 +107,8 @@ def _css(accent: str, tint: str, rule: str) -> str:
   .brand p {{ font-size: 9px; }}
   .doc {{ text-align: right; flex: none; margin-left: 16px; }}
   .doc .t {{ font-size: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }}
+  .doc .decl {{ font-size: 8px; font-weight: 600; margin: 1px 0 2px; max-width: 230px; }}
+  .band--centre .doc .decl {{ display: block; max-width: none; }}
   .doc .n {{ font-size: 11px; font-weight: 600; margin-top: 2px; }}
   .doc .copy {{ display: inline-block; margin-top: 5px; font-size: 7.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid #ffffff; border-radius: 3px; padding: 1px 7px; }}
   .logo {{ height: 52px; min-width: 52px; max-width: 140px; padding: 5px 7px; border-radius: 8px; background: #ffffff; display: flex; align-items: center; justify-content: center; flex: none; }}
@@ -204,7 +212,8 @@ def build_modern_invoice_html(
     items = list(invoice.items or [])
     line_serials = serials_by_line(items, serials)
     inv_number = invoice.invoice_number or f"#{invoice.id}"
-    title = "Tax Invoice" if invoice.ledger_gst else "Sales Invoice"
+    no_tax = is_bill_of_supply(invoice)
+    title = BILL_OF_SUPPLY_TITLE if no_tax else "Tax Invoice" if invoice.ledger_gst else "Sales Invoice"
     copy_label = rule48_copy_label(copy_number)
     company_name = _e(invoice.company_name) or "Company not set"
 
@@ -226,7 +235,7 @@ def build_modern_invoice_html(
       {f"<p>{_e(address)}</p>" if address else ""}
       {f"<p>{' &middot; '.join(id_parts)}</p>" if id_parts else ""}
     </div></div>
-    <div class="doc"><div class="t">{title}</div><div class="n">{_e(inv_number)}</div><span class="copy">{_e(copy_label)}</span></div>
+    <div class="doc"><div class="t">{title}</div>{composition_declaration_html("decl") if no_tax else ""}<div class="n">{_e(inv_number)}</div><span class="copy">{_e(copy_label)}</span></div>
   </div>"""
 
     # --- strip -----------------------------------------------------------
@@ -237,7 +246,8 @@ def build_modern_invoice_html(
     if pos:
         strip_cells.append(("Place of supply", f"{_e(state_name(pos))} ({_e(pos)})"))
     # Fixed until the invoice has a reverse-charge field (Naina, #1307 v3).
-    strip_cells.append(("Reverse charge", "No"))
+    if not no_tax:
+        strip_cells.append(("Reverse charge", "No"))
     challan = source_challan_text(invoice)
     if challan:
         strip_cells.append(("Delivery challan", _e(challan)))
@@ -304,6 +314,14 @@ def build_modern_invoice_html(
             )
         sub = item_sub_lines_html(item, prod, item_serials, currency, tax_inclusive=tax_inclusive, show_sku=show_sku)
         row_class = "li even" if idx % 2 == 0 else "li"
+        if no_tax:
+            rows.append(
+                f'<tr class="{row_class}"><td class="num">{idx}</td><td class="item"><b>{name}</b>{sub}</td><td class="num">{hsn}</td>'
+                f'<td class="r">{qty} {unit}</td>'
+                f'<td class="r">{money(_pdf_unit_price(item, tax_inclusive=False), currency, symbol=False)}</td>'
+                f'<td class="r amt">{money(item.line_total or 0, currency, symbol=False)}</td></tr>'
+            )
+            continue
         rows.append(
             f'<tr class="{row_class}"><td class="num">{idx}</td><td class="item"><b>{name}</b>{sub}</td><td class="num">{hsn}</td>'
             f'<td class="r">{qty} {unit}</td>'
@@ -321,7 +339,18 @@ def build_modern_invoice_html(
         tax_head2 = '<th class="r sub2">Rate</th><th class="r sub2">Amount</th>' * 2
     rate_head = "Rate (incl. tax)" if tax_inclusive else "Rate"
     currency_mark = "&#8377;" if currency == "INR" else _e(currency)
-    items_table = f"""
+    if no_tax:
+        # A bill of supply: no tax columns and no taxable-value column, the amount is the value.
+        items_table = f"""
+  <table class="items">
+    {_colgroup(MODERN_COLUMNS_NO_TAX)}
+    <thead>
+      <tr class="h1"><th>#</th><th>Item</th><th>HSN/SAC</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount ({currency_mark})</th></tr>
+    </thead>
+    <tbody>{"".join(rows)}</tbody>
+  </table>"""
+    else:
+        items_table = f"""
   <table class="items">
     {_colgroup(columns)}
     <thead>
@@ -331,7 +360,7 @@ def build_modern_invoice_html(
     <tbody>{"".join(rows)}</tbody>
   </table>"""
 
-    # --- HSN summary -----------------------------------------------------
+    # --- HSN summary (a tax summary, so never on a bill of supply) ----------
     summary = build_hsn_summary(items, product_map, interstate_supply)
     m = lambda v: money(v, currency, symbol=False)  # noqa: E731
     hsn_rows = []
@@ -359,7 +388,7 @@ def build_modern_invoice_html(
         hsn_total = (f'<tr class="tot"><td>Total</td><td class="r">{m(tot.taxable)}</td><td></td><td class="r">{m(tot.cgst)}</td>'
                      f'<td></td><td class="r">{m(tot.sgst)}</td><td class="r">{m(tot.tax)}</td></tr>')
         hsn_columns = MODERN_HSN_COLUMNS_INTRA
-    hsn_section = f"""
+    hsn_section = "" if no_tax else f"""
   <div class="hsnwrap">
     <p class="eyebrow">HSN/SAC-wise tax summary</p>
     <table class="hsn">{_colgroup(hsn_columns)}<thead>{hsn_head}</thead><tbody>{"".join(hsn_rows)}{hsn_total}</tbody></table>

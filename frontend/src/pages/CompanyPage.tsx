@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import api, { getApiErrorCode, getApiErrorDetails, getApiErrorMessage } from '../api/client';
 import { createTerm, deleteTerm, removeLogo, updateTerm, uploadLogo } from '../api/company';
@@ -33,6 +33,9 @@ import InvoiceTextStylesSection from '../components/InvoiceTextStylesSection';
 import { adoptCompanyId } from '../lib/pageCompany';
 import { useLoadTimeout } from '../hooks/useLoadTimeout';
 import CompanyProfileLoading from '../components/CompanyProfileLoading';
+import GstRegistrationCard from '../components/GstRegistrationCard';
+import { companySetupQuery } from '../lib/companySetupQuery';
+import { useAuth } from '../context/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -811,6 +814,10 @@ export default function CompanyPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
+  // The GST registration card reads the shared profile query, which its own save invalidates.
+  const sharedProfile = useQuery(companySetupQuery);
+  const auth = useAuth();
+  const canEditRegistration = auth.isAdmin || (auth.companyRole ?? auth.userRole) === 'manager';
   const seriesSectionRef = useRef<HTMLElement>(null);
   const gstInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -1751,6 +1758,15 @@ export default function CompanyPage() {
             </form>
           ) : null}
         </article>
+
+        {/* GST registration: regular or composition scheme */}
+        {!loading && companyId > 0 && (
+          <GstRegistrationCard
+            company={sharedProfile.data ?? null}
+            savedGstin={savedGstin}
+            canEdit={canEditRegistration}
+          />
+        )}
 
         {/* Terms & Conditions */}
         {!loading && companyId > 0 && (

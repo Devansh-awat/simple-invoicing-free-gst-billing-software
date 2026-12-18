@@ -16,7 +16,11 @@ from src.models.invoice import Invoice
 from src.models.product import Product
 from src.services.pdf_paper import page_css
 
+from src.services.composition import BILL_OF_SUPPLY_TITLE
+
 from .builders import (
+    composition_declaration_html,
+    is_bill_of_supply,
     _build_pdf_payment_details_html,
     _e,
     _pdf_display_quantity,
@@ -56,6 +60,8 @@ from .purchase_template import _extract_pan_from_gstin
 # Sl, Description, HSN/SAC, GST %, Quantity, Rate, per, Taxable Value, <tax amount columns>
 CLASSIC_COLUMNS_INTRA = [4, 27, 8, 6, 10, 9, 5, 11, 10, 10]
 CLASSIC_COLUMNS_INTER = [4, 31, 8, 6, 10, 10, 5, 13, 13]
+# A bill of supply: Sl No., Description, HSN/SAC, Quantity, Rate, per, Amount.
+CLASSIC_COLUMNS_NO_TAX = [5, 45, 10, 12, 11, 5, 12]
 
 
 # 10mm at the foot (was 6mm) so the page number sits where a printer can reach it.
@@ -88,6 +94,7 @@ CLASSIC_CSS = """
   .box { border: 1px solid #000000; }
   .title { position: relative; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: 0.12em; padding: 5px 0 4px; border-bottom: 1px solid #000000; }
   .title .copy { position: absolute; right: 8px; top: 8px; font-size: 8px; font-weight: 400; letter-spacing: 0; font-style: italic; }
+  .title .decl { font-size: 8.5px; font-weight: 600; letter-spacing: 0; margin-top: 2px; }
   .title img.logo { display: block; margin: 0 auto 4px; max-height: 40px; max-width: 160px; object-fit: contain; }
   table { border-collapse: collapse; width: 100%; }
   th, td { padding: 3px 5px; vertical-align: top; }
@@ -171,6 +178,40 @@ CLASSIC_CSS = """
 """
 
 
+def _no_tax_rows(items, line_serials, product_map, invoice, currency, show_sku, cancelled):
+    """Item and total rows for a bill of supply: no GST rate, no tax, the amount is the value."""
+    m = lambda v: money(v, currency, symbol=False)  # noqa: E731
+    rows = []
+    for idx, (item, item_serials) in enumerate(zip(items, line_serials), start=1):
+        prod = product_map.get(item.product_id)
+        name = _e(prod.name) if prod else f"Product #{item.product_id}"
+        hsn = _e(item.hsn_sac or (prod.hsn_sac if prod else None) or "N/A")
+        unit = _e(_pdf_display_unit(getattr(prod, "unit", None) if prod else None))
+        qty = _pdf_display_quantity(item.quantity, getattr(prod, "allow_decimal", None) if prod else None)
+        sub = item_sub_lines_html(item, prod, item_serials, currency, tax_inclusive=False, show_sku=show_sku)
+        rows.append(
+            f'<tr class="li"><td class="c">{idx}</td><td class="item"><b>{name}</b>{sub}</td><td class="c">{hsn}</td>'
+            f'<td class="r"><b>{qty} {unit}</b></td><td class="r">{m(_pdf_unit_price(item, tax_inclusive=False))}</td>'
+            f'<td class="c">{unit}</td><td class="r"><b>{m(item.line_total or 0)}</b></td></tr>'
+        )
+    blanks = "<td></td>" * 4
+    sum_rows = [
+        f'<tr class="sum first"><td></td><td class="tot-lab">Total</td>{blanks}'
+        f'<td class="r"><b>{m(invoice.taxable_amount or 0)}</b></td></tr>'
+    ]
+    for line in after_tax_lines(invoice):
+        sum_rows.append(
+            f'<tr class="sum"><td></td><td class="tax-lab">{_e(line.label)}</td>{blanks}'
+            f'<td class="r"><b>{m(line.amount)}</b></td></tr>'
+        )
+    grand_label = "Cancelled bill total" if cancelled else "Total"
+    sum_rows.append(
+        f'<tr class="grand"><td></td><td class="r">{grand_label}</td>{blanks}'
+        f'<td class="r">{_e(money(invoice.total_amount or 0, currency))}</td></tr>'
+    )
+    return rows, sum_rows
+
+
 def build_classic_invoice_html(
     invoice: Invoice,
     products: list[Product],
@@ -190,7 +231,8 @@ def build_classic_invoice_html(
     items = list(invoice.items or [])
     line_serials = serials_by_line(items, serials)
     inv_number = invoice.invoice_number or f"#{invoice.id}"
-    title = "TAX INVOICE" if invoice.ledger_gst else "SALES INVOICE"
+    no_tax = is_bill_of_supply(invoice)
+    title = BILL_OF_SUPPLY_TITLE.upper() if no_tax else "TAX INVOICE" if invoice.ledger_gst else "SALES INVOICE"
     company_name = _e(invoice.company_name) or "Company not set"
     m = lambda v: money(v, currency, symbol=False)  # noqa: E731
 
@@ -256,7 +298,8 @@ def build_classic_invoice_html(
     if pos:
         cells.append(("Place of Supply", f"{_e(state_name(pos))} ({_e(pos)})"))
     # Fixed until the invoice has a reverse-charge field (Naina, #1307 v3).
-    cells.append(("Reverse Charge", "No"))
+    if not no_tax:
+        cells.append(("Reverse Charge", "No"))
     if currency != "INR":
         cells.append(("Currency", _e(currency)))
     if len(cells) % 2:
@@ -340,10 +383,13 @@ def build_classic_invoice_html(
         columns = CLASSIC_COLUMNS_INTRA
         tax_heads = "<th>CGST Amount</th><th>SGST Amount</th>"
     rate_head = "Rate (incl. tax)" if tax_inclusive else "Rate"
+    if no_tax:
+        rows, sum_rows = _no_tax_rows(items, line_serials, product_map, invoice, currency, show_sku, cancelled)
+        columns = CLASSIC_COLUMNS_NO_TAX
     lines_table = f"""
   <table class="lines">
     {_colgroup(columns)}
-    <thead><tr><th>Sl No.</th><th>Description of Goods</th><th>HSN/SAC</th><th>GST %</th><th>Quantity</th><th>{rate_head}</th><th>per</th><th>Taxable Value</th>{tax_heads}</tr></thead>
+    <thead><tr>{"<th>Sl No.</th><th>Description of Goods</th><th>HSN/SAC</th><th>Quantity</th><th>Rate</th><th>per</th><th>Amount</th>" if no_tax else f"<th>Sl No.</th><th>Description of Goods</th><th>HSN/SAC</th><th>GST %</th><th>Quantity</th><th>{rate_head}</th><th>per</th><th>Taxable Value</th>{tax_heads}"}</tr></thead>
     <tbody>{"".join(rows)}{"".join(sum_rows)}</tbody>
   </table>"""
 
@@ -375,7 +421,7 @@ def build_classic_invoice_html(
         hsn_total = (f'<tr class="tot"><td class="r">Total</td><td class="r">{m(tot.taxable)}</td><td></td><td class="r">{m(tot.cgst)}</td>'
                      f'<td></td><td class="r">{m(tot.sgst)}</td><td class="r">{m(tot.tax)}</td></tr>')
         hsn_cols = [14, 17, 9, 15, 9, 15, 21]
-    hsn = f"""
+    hsn = "" if no_tax else f"""
   <table class="hsn">{_colgroup(hsn_cols)}<thead>{hsn_head}</thead><tbody>{"".join(hsn_rows)}{hsn_total}</tbody></table>
   <div class="taxwords">Tax Amount (in words) : <b>{_e(amount_in_words(tot.tax, currency))}</b></div>"""
 
@@ -430,7 +476,7 @@ def build_classic_invoice_html(
 <div class="invoice-sheet invoice-sheet--classic {logo_class}">
 {invoice_cancellation_html(invoice)}
 <div class="box">
-  <div class="title">{centre_logo}{title}<span class="copy">{_e(rule48_copy_label(copy_number))}</span></div>
+  <div class="title">{centre_logo}{title}{composition_declaration_html("decl") if no_tax else ""}<span class="copy">{_e(rule48_copy_label(copy_number))}</span></div>
   {head}
   {lines_table}
   {words}
@@ -439,7 +485,7 @@ def build_classic_invoice_html(
   {bottom}
   {terms_flow_html}
 </div>
-<div class="foot">This is a Computer Generated Invoice</div>
+<div class="foot">This is a Computer Generated {"Bill of Supply" if no_tax else "Invoice"}</div>
 </div>
 </body>
 </html>"""

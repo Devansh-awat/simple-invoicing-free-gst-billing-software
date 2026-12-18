@@ -45,6 +45,7 @@ from src.services.line_serials import split_over_lines
 from src.services.serial_service import SerialManager
 from src.core.config import settings
 from src.core.currency import format_currency
+from src.services.composition import is_composition
 from src.core.validation import gst_rate_warning, is_known_hsn_sac, stored_gst_rate
 from src.core.document_limits import QUANTITY_LIMIT
 from src.services.series import generate_next_number
@@ -546,6 +547,7 @@ class InvoiceProcessor:
         tax_inclusive: bool,
         *,
         currency_code: str | None = None,
+        charge_gst: bool = True,
     ) -> list[dict]:
         """Compute per-line tax and total amounts including item-level discounts.
 
@@ -572,6 +574,12 @@ class InvoiceProcessor:
             gst_rate = stored_gst_rate(
                 item_gst_rate if item_gst_rate is not None else product.gst_rate
             )
+            # A bill of supply charges no GST whatever the product says (section
+            # 10(4) CGST Act). The product's rate is kept aside for CMP-08 only.
+            catalogue_gst_rate = None
+            if not charge_gst:
+                catalogue_gst_rate = stored_gst_rate(product.gst_rate)
+                gst_rate = Decimal("0")
 
             if tax_inclusive:
                 line_total = _money(unit_price * quantity_value)
@@ -616,6 +624,7 @@ class InvoiceProcessor:
                             "quantity_value": quantity_value,
                             "unit_price": unit_price,
                             "gst_rate": gst_rate,
+                            "catalogue_gst_rate": catalogue_gst_rate,
                             "taxable_amount": discounted_taxable,
                             "tax_amount": discounted_tax,
                             "line_total": discounted_line_total,
@@ -634,6 +643,7 @@ class InvoiceProcessor:
                             "quantity_value": quantity_value,
                             "unit_price": unit_price,
                             "gst_rate": gst_rate,
+                            "catalogue_gst_rate": catalogue_gst_rate,
                             "taxable_amount": discounted_taxable,
                             "tax_amount": discounted_tax,
                             "line_total": discounted_line_total,
@@ -648,6 +658,7 @@ class InvoiceProcessor:
                         "quantity_value": quantity_value,
                         "unit_price": unit_price,
                         "gst_rate": gst_rate,
+                        "catalogue_gst_rate": catalogue_gst_rate,
                         "taxable_amount": taxable_amount,
                         "tax_amount": tax_amount,
                         "line_total": line_total,
@@ -717,7 +728,15 @@ class InvoiceProcessor:
                         "credit notes against it — cancel them first"
                     ),
                 )
+        previous_voucher_type = invoice.voucher_type
         invoice.voucher_type = payload.voucher_type
+        # Bill of supply or tax invoice: fixed when the bill first becomes a sale,
+        # from the company's registration then. An edit keeps what it was issued as.
+        if payload.voucher_type != "sales":
+            invoice.bill_of_supply = False
+        elif regenerate_number or previous_voucher_type != "sales":
+            invoice.bill_of_supply = is_composition(company)
+        bill_of_supply = bool(invoice.bill_of_supply)
         if payload.voucher_type != "sales" or not (invoice.company_gst or "").strip():
             # The supplier's state decides a purchase, and it is on their GSTIN.
             # A seller with no GSTIN charges no IGST, so has no state to compare.
@@ -757,7 +776,8 @@ class InvoiceProcessor:
             else None
         )
 
-        invoice.tax_inclusive = payload.tax_inclusive
+        # A bill of supply has no tax to include, so its prices are the amounts.
+        invoice.tax_inclusive = False if bill_of_supply else payload.tax_inclusive
         invoice.apply_round_off = payload.apply_round_off
 
         # Checked before stock moves, so a bad section is a clean 400.
@@ -794,7 +814,7 @@ class InvoiceProcessor:
             unserialed=unserialed,
         )
 
-        if payload.voucher_type == "sales":
+        if payload.voucher_type == "sales" and not bill_of_supply:
             self.validate_gst_rates(validated, company, previous_lines=previous_gst_lines)
 
         interstate_supply = invoice_is_interstate(invoice)
@@ -816,7 +836,10 @@ class InvoiceProcessor:
 
         # Calculate per-line totals
         line_results = self.calculate_totals(
-            validated, payload.tax_inclusive, currency_code=invoice.company_currency_code
+            validated,
+            bool(invoice.tax_inclusive),
+            currency_code=invoice.company_currency_code,
+            charge_gst=not bill_of_supply,
         )
         # The serials are in place by now: on create just above, on an edit
         # before the old lines went.
@@ -860,6 +883,9 @@ class InvoiceProcessor:
                 ),
                 unit_price=float(result["unit_price"]),
                 gst_rate=float(result["gst_rate"]),
+                catalogue_gst_rate=(
+                    float(result["catalogue_gst_rate"]) if result.get("catalogue_gst_rate") is not None else None
+                ),
                 taxable_amount=float(result["taxable_amount"]),
                 tax_amount=float(result["tax_amount"]),
                 line_total=float(result["line_total"]),
@@ -884,7 +910,7 @@ class InvoiceProcessor:
         assign_item_tax_split(
             created_items,
             interstate_supply=interstate_supply,
-            tax_inclusive=payload.tax_inclusive,
+            tax_inclusive=bool(invoice.tax_inclusive),
         )
         # A new document takes the bill discount before GST (#1154): it is shared
         # over the lines' taxable values and their GST worked out again. One saved

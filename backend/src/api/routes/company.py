@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, inspect
@@ -45,9 +46,12 @@ from src.schemas.company import (
     CompanyTermCreate,
     CompanyTermOut,
     CompanyTermUpdate,
+    CompositionCategoryInfo,
+    GstRegistrationUpdate,
     InvoiceDesignUpdate,
     InvoiceTextStyles,
 )
+from src.services.composition import CATEGORY_RULES, composition_rate, is_composition
 from src.services.invoice_design_sample import render_sample_invoice_pdf
 from src.services.pdf_templates.invoice_design import (
     InvoiceAccentName,
@@ -238,6 +242,11 @@ def _company_to_out(company: CompanyProfile) -> CompanyProfileOut:
         show_upi_pay_button=company.show_upi_pay_button,
         enable_tcs=bool(company.enable_tcs),
         enable_sales_persons=bool(company.enable_sales_persons),
+        gst_registration_type=company.gst_registration_type or "regular",
+        composition_category=company.composition_category if is_composition(company) else None,
+        composition_rate=float(composition_rate(company)) if is_composition(company) else None,
+        composition_rate_custom=is_composition(company) and company.composition_rate is not None,
+        composition_since=company.composition_since if is_composition(company) else None,
         terms=[
             CompanyTermOut(
                 id=t.id,
@@ -669,6 +678,62 @@ def update_invoice_design(
         profile.invoice_text_styles = resolve_text_styles(styles.model_dump() if styles else None).as_dict() or None
     db.commit()
     db.refresh(profile)
+    return _company_to_out(profile)
+
+
+# ---------------------------------------------------------------------------
+# GST registration type: regular or composition
+# ---------------------------------------------------------------------------
+
+@router.get("/gst-registration/categories", response_model=list[CompositionCategoryInfo])
+def composition_categories(current_user: User = Depends(get_current_user)):
+    """The composition categories, their rate under the current rules and where it comes from."""
+    return [
+        CompositionCategoryInfo(
+            key=key,
+            label=rule.label,
+            default_rate=float(rule.default_rate),
+            tax_base=rule.tax_base,
+            turnover_limit_note=rule.turnover_limit_note,
+            source=rule.source,
+        )
+        for key, rule in CATEGORY_RULES.items()
+    ]
+
+
+@router.put("/gst-registration", response_model=CompanyProfileOut)
+def update_gst_registration(
+    payload: GstRegistrationUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_company_role(UserRole.admin, UserRole.manager)),
+    profile: CompanyProfile = Depends(get_active_company),
+):
+    """Switch between a regular and a composition registration.
+
+    Only bills saved from now on follow it: each bill keeps the document type it
+    was issued as, so a switch never turns an old tax invoice into a bill of supply.
+    """
+    if payload.gst_registration_type == "composition" and not (profile.gst or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="The composition scheme is for GST-registered businesses. Enter the company GSTIN first.",
+        )
+    profile.gst_registration_type = payload.gst_registration_type
+    profile.composition_category = payload.composition_category
+    rate = payload.composition_rate
+    if rate is not None and payload.composition_category is not None:
+        # Storing the default would pin today's figure; NULL follows the rules.
+        if Decimal(str(rate)) == CATEGORY_RULES[payload.composition_category].default_rate:
+            rate = None
+    profile.composition_rate = rate
+    profile.composition_since = payload.composition_since
+    db.commit()
+    db.refresh(profile)
+    track(
+        "gst_registration_saved",
+        distinct_id_for(current_user),
+        {"registration_type": profile.gst_registration_type, "category": profile.composition_category},
+    )
     return _company_to_out(profile)
 
 

@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from src.services.pdf_paper import ReportPaper, page_css, render_pdf, resolve_paper
 
+from src.api.composition_guard import require_regular_dealer
+from src.services.composition import NO_ITC_NOTE, is_composition
 from src.api.deps import get_active_company, get_current_user, require_company_role
 from src.api.pagination import MAX_PAGE
 from src.api.search import contains_pattern
@@ -1073,6 +1075,12 @@ def get_tax_ledger(
     result = _build_full_tax_ledger(db, from_date, to_date, voucher_type, gst_rate, company_id)
     result.fy_label = fy_label
     result.financial_year_id = financial_year_id
+    if is_composition(active_company):
+        # No ITC and no set-off for a composition dealer: say so instead of
+        # computing a credit that cannot be claimed.
+        result.liability = TaxLiability()
+        result.itc_eligible = False
+        result.itc_note = NO_ITC_NOTE
 
     # Totals and liability always cover every entry; only the rows are paged.
     if page is not None or page_size is not None:
@@ -2900,6 +2908,7 @@ def gstr1_validate(
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     """Validate GSTR-1 data for the given period."""
+    require_regular_dealer(active_company, "GSTR-1")
     company_id = getattr(active_company, "id", None)
     if from_date > to_date:
         raise HTTPException(status_code=400, detail="from_date must be before or equal to to_date")
@@ -3111,6 +3120,7 @@ def gstr1_summary(
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     """GSTR-1 filing summary."""
+    require_regular_dealer(active_company, "GSTR-1")
     company_id = getattr(active_company, "id", None)
     if from_date > to_date:
         raise HTTPException(status_code=400, detail="from_date must be before or equal to to_date")
@@ -3244,6 +3254,7 @@ def gstr1_export_json(
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     """Export GSTR-1 data in GSTN-compatible JSON format."""
+    require_regular_dealer(active_company, "GSTR-1")
     company_id = getattr(active_company, "id", None)
     if from_date > to_date:
         raise HTTPException(status_code=400, detail="from_date must be before or equal to to_date")
@@ -3504,6 +3515,7 @@ def gstr1_export_csv(
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     """Export GSTR-1 data as CSV for review and reconciliation."""
+    require_regular_dealer(active_company, "GSTR-1")
     company_id = getattr(active_company, "id", None)
     if from_date > to_date:
         raise HTTPException(status_code=400, detail="from_date must be before or equal to to_date")
@@ -3605,6 +3617,7 @@ def gstr1_export_pdf(
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     """Export GSTR-1 summary as PDF."""
+    require_regular_dealer(active_company, "GSTR-1")
     company_id = getattr(active_company, "id", None)
     if from_date > to_date:
         raise HTTPException(status_code=400, detail="from_date must be before or equal to to_date")

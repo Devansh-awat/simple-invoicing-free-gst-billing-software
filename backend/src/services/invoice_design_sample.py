@@ -16,6 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from src.models.company import CompanyProfile
 from src.models.company_account import CompanyAccount
+from src.services.composition import is_composition
 from src.models.invoice import Invoice, InvoiceItem
 from src.models.product import Product
 from src.services.document_totals import snapshot_company_fields
@@ -54,7 +55,12 @@ def build_sample_invoice(company: CompanyProfile) -> tuple[Invoice, list[Product
     products: list[Product] = []
     items: list[InvoiceItem] = []
     serials: dict[int, list[str]] = {}
+    # A composition dealer's sample is a bill of supply: no GST on any line.
+    bill_of_supply = is_composition(company)
     for pid, (name, desc, nums, hsn, qty, unit, price, gst) in enumerate(_LINES, start=1):
+        catalogue_rate = Decimal(gst)
+        if bill_of_supply:
+            gst = 0
         products.append(Product(id=pid, name=name, hsn_sac=hsn, unit=unit, sku=None, allow_decimal=False))
         taxable = _q(Decimal(qty) * Decimal(price))
         half = _q(taxable * Decimal(gst) / Decimal(200))
@@ -64,6 +70,7 @@ def build_sample_invoice(company: CompanyProfile) -> tuple[Invoice, list[Product
                 gst_rate=Decimal(gst), taxable_amount=taxable, tax_amount=half * 2,
                 cgst_amount=half, sgst_amount=half, igst_amount=Decimal("0"),
                 line_total=taxable + half * 2, description=desc or None,
+                catalogue_gst_rate=catalogue_rate if bill_of_supply else None,
                 discount_type=None, discount_value=None, bill_discount_amount=Decimal("0"),
             )
         )
@@ -79,6 +86,7 @@ def build_sample_invoice(company: CompanyProfile) -> tuple[Invoice, list[Product
         id=0,
         invoice_number=SAMPLE_INVOICE_NUMBER,
         voucher_type="sales",
+        bill_of_supply=bill_of_supply,
         status="active",
         invoice_date=datetime(today.year, today.month, today.day),
         due_date=datetime(today.year, today.month, today.day) + timedelta(days=15),

@@ -22,10 +22,21 @@ export function MoreOptionsToggle({ open, hint, onToggle }: { open: boolean; hin
 }
 
 /** "Place of supply: Karnataka (29) · CGST + SGST · Change" under Customer. */
-export function PlaceOfSupplyLine({ code, interstate, onChange }: { code: string; interstate: boolean; onChange: () => void }) {
+export function PlaceOfSupplyLine({
+  code,
+  interstate,
+  chargesGst = true,
+  onChange,
+}: {
+  code: string;
+  interstate: boolean;
+  /** False on a Bill of Supply: the line names the state only, no tax heads. */
+  chargesGst?: boolean;
+  onChange: () => void;
+}) {
   return (
     <p className="muted-text composer-pos-line" data-testid="invoice-place-of-supply-line">
-      Place of supply: {placeOfSupplyLineText(code, interstate)}{' '}
+      Place of supply: {placeOfSupplyLineText(code, interstate, chargesGst)}{' '}
       <span className="composer-nowrap">
         ·{' '}
         <button type="button" className="link-button composer-pos-line__change" aria-label="Change place of supply" onClick={onChange}>

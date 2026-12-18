@@ -61,7 +61,7 @@ const NO_IDS: ReadonlySet<number> = new Set();
               )}
               <RepeatChip invoice={invoice} />
                 <span className={`invoice-type-badge invoice-type-badge--${invoice.voucher_type}`}>
-                {isCredit ? 'Purchase' : 'Sales'}
+                {isCredit ? 'Purchase' : invoice.bill_of_supply ? 'Bill of Supply' : 'Sales'}
               </span>
             </div>
           </div>

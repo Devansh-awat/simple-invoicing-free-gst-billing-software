@@ -21,7 +21,7 @@ from src.models.invoice import Invoice
 from src.models.product import Product
 from src.services.gst_tax_service import to_india_date
 
-from .builders import _address_html, _amount_in_words_indian, _e, _fmt_currency, _fmt_rate, _pdf_display_quantity, document_paper_css
+from .builders import composition_declaration_html, is_bill_of_supply, _address_html, _amount_in_words_indian, _e, _fmt_currency, _fmt_rate, _pdf_display_quantity, document_paper_css
 from .purchase_template import _build_item_serials_html, _extract_pan_from_gstin, _is_interstate_supply
 
 CREDIT_NOTE_TYPE_LABELS = {
@@ -121,6 +121,8 @@ def _build_credit_note_html(
     else:
         interstate_supply = _is_interstate_supply(seller_gst, ledger.gst if ledger else party_gst)
     is_discount = credit_note.credit_note_type == "discount"
+    # A note against a composition dealer's bill of supply: no GST column or amount.
+    no_tax = not inward and first_invoice is not None and is_bill_of_supply(first_invoice)
 
     item_rows = ""
     for idx, item in enumerate(credit_note.items or [], start=1):
@@ -151,9 +153,9 @@ def _build_credit_note_html(
           <td>{source_number}</td>
           <td class="right">{_pdf_display_quantity(item.quantity, getattr(prod, 'allow_decimal', None) if prod else None)}</td>
           <td class="right">{_fmt_currency(float(item.unit_price or 0), currency)}</td>
-          <td class="right">{_fmt_currency(float(item.taxable_amount or 0), currency)}</td>
-          <td class="right">{_fmt_rate(float(item.gst_rate or 0))}%</td>
-          {tax_cells}
+          {"" if no_tax else f'<td class="right">{_fmt_currency(float(item.taxable_amount or 0), currency)}</td>'}
+          {"" if no_tax else f'<td class="right">{_fmt_rate(float(item.gst_rate or 0))}%</td>'}
+          {"" if no_tax else tax_cells}
           <td class="right">{_fmt_currency(float(item.line_total or 0), currency)}</td>
         </tr>"""
 
@@ -162,6 +164,8 @@ def _build_credit_note_html(
         if interstate_supply
         else '<th class="right">CGST</th><th class="right">SGST</th>'
     )
+    if no_tax:
+        tax_header_cells = ""
     if interstate_supply:
         tax_breakup_rows = f"<p>IGST: {_fmt_currency(float(credit_note.igst_amount or 0), currency)}</p>"
     else:
@@ -173,6 +177,18 @@ def _build_credit_note_html(
         (credit_note.cgst_amount or 0) + (credit_note.sgst_amount or 0) + (credit_note.igst_amount or 0)
     )
 
+    if no_tax:
+        totals_head_html = (
+            '<p class="eyebrow">Totals</p>'
+            f"<p>Value: {_fmt_currency(float(credit_note.taxable_amount or 0), currency)}</p>"
+        )
+    else:
+        totals_head_html = (
+            '<p class="eyebrow">Tax breakup</p>'
+            f"<p>Taxable: {_fmt_currency(float(credit_note.taxable_amount or 0), currency)}</p>"
+            f"{tax_breakup_rows}"
+            f"<p>Total tax: {_fmt_currency(total_tax, currency)}</p>"
+        )
     tcs_reversed = float(getattr(credit_note, "tcs_amount", 0) or 0)
     tcs_reversed_html = (
         f"<p>TCS reversed: {_fmt_currency(tcs_reversed, currency)}</p>\n    " if tcs_reversed != 0 else ""
@@ -384,6 +400,12 @@ def _build_credit_note_html(
   .sheet__logo {{
     margin-bottom: 8px;
   }}
+  .sheet__declaration {{
+    text-align: center;
+    font-size: 9px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }}
   .sheet__logo-img {{
     max-width: 180px;
     max-height: 80px;
@@ -394,6 +416,7 @@ def _build_credit_note_html(
 <body>
 <div class="sheet">
   <div class="sheet__title">{document_label}</div>
+  {composition_declaration_html("sheet__declaration") if no_tax else ""}
   {cancelled_html}
   <header class="sheet__header">
     <div>
@@ -431,8 +454,8 @@ def _build_credit_note_html(
         <th>Invoice</th>
         <th class="right">Qty</th>
         <th class="right">Rate</th>
-        <th class="right">Taxable</th>
-        <th class="right">GST</th>
+        {"" if no_tax else '<th class="right">Taxable</th>'}
+        {"" if no_tax else '<th class="right">GST</th>'}
         {tax_header_cells}
         <th class="right">Amount</th>
       </tr>
@@ -443,10 +466,7 @@ def _build_credit_note_html(
   </table>
 
   <section class="sheet__totals">
-    <p class="eyebrow">Tax breakup</p>
-    <p>Taxable: {_fmt_currency(float(credit_note.taxable_amount or 0), currency)}</p>
-    {tax_breakup_rows}
-    <p>Total tax: {_fmt_currency(total_tax, currency)}</p>
+    {totals_head_html}
     {tcs_reversed_html}<p class="eyebrow" style="margin-top: 10px;">Total {"debit" if inward else "credit"}</p>
     <p class="sheet__total-value">{_fmt_currency(float(credit_note.total_amount or 0), currency)}</p>
     <p class="sheet__amount-words">{_amount_in_words_indian(float(credit_note.total_amount or 0), currency)}</p>

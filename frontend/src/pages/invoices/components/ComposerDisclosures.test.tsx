@@ -159,8 +159,8 @@ describe('composer layout, issue 1214', () => {
     expect(source).not.toContain('setPlaceOfSupplyChoice(choice);');
   });
 
-  it('says "Prices include GST" in the Items header only while it is on', () => {
-    expect(source).toMatch(/\{taxInclusive \? \(\s*<PricesIncludeGstNote/);
+  it('says "Prices include GST" in the Items header only while it is on (and GST is charged)', () => {
+    expect(source).toMatch(/\{taxInclusive && chargesGst \? \(\s*<PricesIncludeGstNote/);
   });
 });
 

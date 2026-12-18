@@ -43,6 +43,11 @@ EXCLUDED_PATH_PREFIXES: tuple[str, ...] = (
     # neither belongs to the company a connection is approved for.
     "/api/users",
     "/api/shortcuts",
+    # GST composition scheme: the CMP-08 / GSTR-4 working statements, their exports and
+    # filing records. A Reports screen, UI-only in v1 and kept out so the tool list
+    # stays inside its byte budget. Bills of supply still come through
+    # invoices_create, and company_get_profile shows the registration type.
+    "/api/ledgers/tax-ledger/composition",
 )
 
 EXCLUDED_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
@@ -83,6 +88,11 @@ EXCLUDED_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
         # v1 and kept out so the tool list stays inside its byte budget.
         ("PUT", "/api/company/invoice-design"),
         ("GET", "/api/company/invoice-design/preview"),
+        # GST registration type (composition scheme): a Settings choice made by a
+        # signed-in admin or manager, like the invoice design above. It changes which
+        # documents the company issues, so it is not a tool in v1.
+        ("GET", "/api/company/gst-registration/categories"),
+        ("PUT", "/api/company/gst-registration"),
         ("GET", "/api/invoices/due-to-repeat"),
         # Full invoice details (#1579): an .xlsx download for the app's Export
         # dialog. A spreadsheet is no use to a model, and invoices_export_csv and

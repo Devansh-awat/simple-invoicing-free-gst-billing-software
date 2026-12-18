@@ -231,7 +231,7 @@ export default function InvoicePreview({ invoice, onClose, onError, onSuccess, o
   // The backend reads voucher_type off the invoice, so one share button covers
   // both books — only the wording the customer reads has to change.
   const showRecordPayment = Boolean(onPaymentRecorded) && canRecordPayment(invoice);
-  const documentNoun = invoice.voucher_type === 'purchase' ? 'Purchase invoice' : 'Invoice';
+  const documentNoun = invoice.voucher_type === 'purchase' ? 'Purchase invoice' : invoice.bill_of_supply ? 'Bill of Supply' : 'Invoice';
   const canSend = invoice.status !== 'cancelled';
   const downloadAction = {
     label: 'Download',

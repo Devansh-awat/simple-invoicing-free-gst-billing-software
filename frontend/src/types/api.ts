@@ -319,6 +319,35 @@ export type CompanyProfile = {
   enable_tcs?: boolean;
   /** Pick a sales person on sales bills (#1456, #1483). Off by default. */
   enable_sales_persons?: boolean;
+  /** GST registration type. Optional: an older server doesn't send it (= regular). */
+  gst_registration_type?: GstRegistrationType;
+  /** Composition category, only when gst_registration_type is 'composition'. */
+  composition_category?: CompositionCategory | null;
+  /** An edited composition rate (%). Null means the category's default rate. */
+  composition_rate?: number | null;
+  /** True when composition_rate was edited away from the category's default. */
+  composition_rate_custom?: boolean;
+  /** The day the company joined the composition scheme (YYYY-MM-DD). */
+  composition_since?: string | null;
+};
+
+export type GstRegistrationType = 'regular' | 'composition';
+export type CompositionCategory = 'trader' | 'manufacturer' | 'restaurant' | 'services';
+
+export type CompositionCategoryInfo = {
+  key: CompositionCategory;
+  label: string;
+  default_rate: number;
+  tax_base: 'turnover' | 'taxable';
+  turnover_limit_note: string;
+  source: string;
+};
+
+export type GstRegistrationUpdate = {
+  gst_registration_type: GstRegistrationType;
+  composition_category?: CompositionCategory | null;
+  composition_rate?: number | null;
+  composition_since?: string | null;
 };
 
 /** Who made a sale (#1456): a name, not a login. Never deleted; removed ones are inactive. */
@@ -443,6 +472,8 @@ export type InvoiceCreditNoteRef = {
 export type Invoice = {
   id: number;
   invoice_number: string | null;
+  /** A composition dealer's sale: a Bill of Supply with no GST. Optional for older servers. */
+  bill_of_supply?: boolean;
   ledger_id: number | null;
   ledger_name: string | null;
   ledger_address: string | null;
@@ -569,6 +600,8 @@ export type InvoiceItem = {
   quantity: number;
   unit_price: number;
   gst_rate: number;
+  /** The product's own GST rate on a bill of supply (where gst_rate is 0). */
+  catalogue_gst_rate?: number | null;
   taxable_amount: number;
   tax_amount: number;
   cgst_amount?: number;
@@ -1121,6 +1154,9 @@ export type TaxLedger = {
   entries: TaxLedgerEntry[];
   totals: TaxLedgerTotals;
   liability: TaxLiability;
+  /** False for a composition company: no input tax credit, no set-off. */
+  itc_eligible?: boolean;
+  itc_note?: string | null;
   fy_label: string | null;
   financial_year_id: number | null;
 };

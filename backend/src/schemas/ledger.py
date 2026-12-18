@@ -309,6 +309,10 @@ class TaxLedgerOut(BaseModel):
     entries: list[TaxLedgerEntry]
     totals: TaxLedgerTotals
     liability: TaxLiability = TaxLiability()
+    # False for a composition company: no input tax credit (s.10(4)), so there is no
+    # set-off and ``liability`` stays empty. ``itc_note`` says why, for the screen.
+    itc_eligible: bool = True
+    itc_note: str | None = None
     fy_label: str | None = None
     financial_year_id: int | None = None
     # Set only when the caller asked for a page of entries; totals and liability

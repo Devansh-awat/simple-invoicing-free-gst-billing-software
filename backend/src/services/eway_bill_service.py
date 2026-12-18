@@ -22,6 +22,7 @@ from src.core.eway_bill_codes import (
     DISALLOWED_TEXT_REGEX,
     DOC_NO_REGEX,
     DOC_TYPE_DELIVERY_CHALLAN,
+    DOC_TYPE_BILL_OF_SUPPLY,
     DOC_TYPE_TAX_INVOICE,
     INVOICE_SUB_SUPPLY_CODES,
     MAX_ADDRESS_LENGTH,
@@ -763,7 +764,11 @@ def generate_eway_bill_json(
         "supplyType": "O",
         "subSupplyType": int(sub_supply_code),
         "subSupplyDesc": _nic_text(sub_supply_desc, MAX_SUB_SUPPLY_DESC_LENGTH),
-        "docType": DOC_TYPE_DELIVERY_CHALLAN if is_challan else DOC_TYPE_TAX_INVOICE,
+        "docType": (
+            DOC_TYPE_DELIVERY_CHALLAN if is_challan
+            else DOC_TYPE_BILL_OF_SUPPLY if getattr(invoice, "bill_of_supply", False)
+            else DOC_TYPE_TAX_INVOICE
+        ),
         "docNo": _doc_number(invoice),
         "docDate": doc_date,
         "transType": int(form.transaction_type),

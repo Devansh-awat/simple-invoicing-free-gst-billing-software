@@ -32,7 +32,10 @@ from src.services.invoice_discounts import (
 from src.services.line_serials import serials_by_line
 from src.services.pdf_paper import page_css, thermal_width_mm
 
+from src.services.composition import BILL_OF_SUPPLY_TITLE, COMPOSITION_DECLARATION
+
 from .builders import (
+    is_bill_of_supply,
     terms_lines,
     _amount_in_words_indian,
     _e,
@@ -49,7 +52,7 @@ from .builders import (
 )
 from .purchase_template import _extract_pan_from_gstin, _is_interstate_supply
 from .credit_note_template import CREDIT_NOTE_TYPE_LABELS, DEBIT_NOTE_TYPE_LABELS
-from .quotation_template import NOT_A_TAX_INVOICE_NOTE
+from .quotation_template import NOT_A_TAX_INVOICE_NOTE, NOT_A_TAX_INVOICE_NOTE_COMPOSITION
 
 
 @dataclass
@@ -96,6 +99,10 @@ class ThermalDoc:
     qr_uri: str = ""
     qr_caption: str = ""
     footer: str = ""
+    # A bill of supply (composition dealer): no GST rate on any line, no GST summary,
+    # and the rule 5 declaration under the title.
+    no_tax: bool = False
+    declaration: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -111,7 +118,7 @@ def _item_html(index: int, item: ThermalItem, doc: ThermalDoc) -> str:
         part
         for part in (
             f"HSN {_e(item.hsn)}" if item.hsn else "",
-            f"GST {_fmt_rate(item.rate)}%" if item.rate is not None and doc.show_prices else "",
+            f"GST {_fmt_rate(item.rate)}%" if item.rate is not None and doc.show_prices and not doc.no_tax else "",
         )
         if part
     )
@@ -136,7 +143,7 @@ def _item_html(index: int, item: ThermalItem, doc: ThermalDoc) -> str:
 
 
 def _tax_summary_html(doc: ThermalDoc, narrow: bool) -> str:
-    if not doc.tax_rows or not doc.show_prices:
+    if not doc.tax_rows or not doc.show_prices or doc.no_tax:
         return ""
     cur = doc.currency
     if doc.interstate:
@@ -282,6 +289,7 @@ def _build_thermal_html(doc: ThermalDoc, width_mm: int) -> str:
 {"".join(head)}
 <div class="hr"></div>
 <div class="title">{_e(doc.title)}</div>
+{f'<div class="copy b">{_e(doc.declaration)}</div>' if doc.declaration else ""}
 {f'<div class="copy">{_e(doc.copy_label)}</div>' if doc.copy_label else ""}
 {f'<div class="mark">{_e(doc.mark)}</div>' if doc.mark else ""}
 <table class="kv small meta">{meta}</table>
@@ -364,6 +372,7 @@ def _tax_rows(items, interstate: bool) -> list[tuple[float, float, float, float]
 
 def _gst_totals(doc_row, interstate: bool) -> list[tuple[str, float]]:
     totals = []
+    no_tax = is_bill_of_supply(doc_row)
     if shows_discount_before_tax(doc_row):
         # Before GST (#1154): the discount comes off the subtotal the items add up to.
         discount = bill_discount_total(doc_row)
@@ -371,7 +380,9 @@ def _gst_totals(doc_row, interstate: bool) -> list[tuple[str, float]]:
             ("Subtotal", float(Decimal(str(doc_row.taxable_amount or 0)) + discount)),
             (bill_discount_label(doc_row), -float(discount)),
         ]
-    totals.append(("Taxable value", float(doc_row.taxable_amount or 0)))
+    totals.append(("Value of supply" if no_tax else "Taxable value", float(doc_row.taxable_amount or 0)))
+    if no_tax:
+        return totals
     if interstate:
         totals.append(("IGST", float(doc_row.igst_amount or 0)))
     else:
@@ -518,8 +529,11 @@ def thermal_invoice_doc(
         blocks.append(("Terms & conditions", "<br>".join(_e(l) for l in terms_lines(invoice.company_terms_text))))
 
     company_name = invoice.company_name or ""
+    no_tax = not purchase and is_bill_of_supply(invoice)
     if purchase:
         title = "Purchase Bill"
+    elif no_tax:
+        title = BILL_OF_SUPPLY_TITLE
     else:
         title = "Tax Invoice" if invoice.ledger_gst else "Sales Invoice"
     return ThermalDoc(
@@ -547,9 +561,11 @@ def thermal_invoice_doc(
         ),
         items=_line_items(invoice, products, currency=currency, serials=serials),
         interstate=interstate,
-        tax_rows=_tax_rows(invoice.items or [], interstate),
+        tax_rows=[] if no_tax else _tax_rows(invoice.items or [], interstate),
         totals=_gst_totals(invoice, interstate) + _adjustment_totals(invoice, currency),
         grand_label="Cancelled invoice total" if cancelled else "Total",
+        no_tax=no_tax,
+        declaration=COMPOSITION_DECLARATION if no_tax else "",
         grand_total=float(invoice.total_amount or 0),
         currency=currency,
         blocks=blocks,
@@ -568,6 +584,8 @@ def thermal_credit_note_doc(credit_note, invoices, products, company, ledger, se
     """
     inward = credit_note.direction == "inward"
     first = invoices[0] if invoices else None
+    # A note against a composition dealer's bill of supply carries no tax either.
+    no_tax = not inward and first is not None and is_bill_of_supply(first)
 
     def pick(invoice_attr: str, fallback):
         return (getattr(first, invoice_attr, None) if first else None) or fallback
@@ -629,7 +647,9 @@ def thermal_credit_note_doc(credit_note, invoices, products, company, ledger, se
             credit_note.supplier_credit_note_number + (f" ({_fmt_date(supplier_date)})" if supplier_date else ""),
         ))
 
-    totals = _gst_totals(credit_note, interstate)
+    totals = (
+        [("Value", float(credit_note.taxable_amount or 0))] if no_tax else _gst_totals(credit_note, interstate)
+    )
     tcs = float(getattr(credit_note, "tcs_amount", 0) or 0)
     if tcs:
         totals.append(("TCS reversed", tcs))
@@ -661,8 +681,10 @@ def thermal_credit_note_doc(credit_note, invoices, products, company, ledger, se
         items=items,
         interstate=interstate,
         # Credit note items have no CGST/SGST/IGST columns, so the rows follow the note.
-        tax_rows=_tax_rows(credit_note.items or [], interstate),
+        tax_rows=[] if no_tax else _tax_rows(credit_note.items or [], interstate),
         totals=totals,
+        no_tax=no_tax,
+        declaration=COMPOSITION_DECLARATION if no_tax else "",
         grand_label=f"Total {'debit' if inward else 'credit'}",
         grand_total=float(credit_note.total_amount or 0),
         currency=currency,
@@ -767,7 +789,9 @@ def thermal_quotation_doc(quotation, products, bank_accounts=(), *, today=None) 
     if quotation.valid_until and not is_proforma:
         verb = "were" if quotation.is_expired_on(today) else "are"
         validity = f" Prices {verb} valid until {_fmt_date(quotation.valid_until)}."
-    blocks.append(("Not a tax invoice", _e(NOT_A_TAX_INVOICE_NOTE + validity)))
+    no_tax = is_bill_of_supply(quotation)
+    note = NOT_A_TAX_INVOICE_NOTE_COMPOSITION if no_tax else NOT_A_TAX_INVOICE_NOTE
+    blocks.append(("Not a tax invoice", _e(note + validity)))
 
     company_name = quotation.company_name or ""
     return ThermalDoc(
@@ -799,9 +823,10 @@ def thermal_quotation_doc(quotation, products, bank_accounts=(), *, today=None) 
         ),
         items=_line_items(quotation, products, currency=currency),
         interstate=interstate,
-        tax_rows=_tax_rows(quotation.items or [], interstate),
+        tax_rows=[] if no_tax else _tax_rows(quotation.items or [], interstate),
         totals=_gst_totals(quotation, interstate) + _adjustment_totals(quotation, currency),
         grand_label=f"{title} total",
+        no_tax=no_tax,
         grand_total=float(quotation.total_amount or 0),
         currency=currency,
         blocks=blocks,

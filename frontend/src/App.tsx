@@ -37,6 +37,8 @@ import DayBookPage from './pages/DayBookPage';
 import TaxLedgerPage from './pages/TaxLedgerPage';
 import Gstr1FilingPage from './pages/Gstr1FilingPage';
 import Gstr3bWorksheetPage from './pages/Gstr3bWorksheetPage';
+import CompositionReturnsPage from './pages/CompositionReturnsPage';
+import RegularDealerOnly from './components/RegularDealerOnly';
 import TdsReportPage from './pages/TdsReportPage';
 import TcsCollectedPage from './pages/TcsCollectedPage';
 import SalesByPersonPage from './pages/SalesByPersonPage';
@@ -372,8 +374,9 @@ function AppRoutes() {
       <Route path="/tax-ledger" element={<Protected><CompanyRequired><Layout><TaxLedgerPage /></Layout></CompanyRequired></Protected>} />
       <Route path="/reports/tcs-collected" element={<Protected><CompanyRequired><Layout><TcsCollectedPage /></Layout></CompanyRequired></Protected>} />
       <Route path="/reports/sales-persons" element={<Protected><CompanyRequired><Layout><SalesByPersonPage /></Layout></CompanyRequired></Protected>} />
-      <Route path="/gstr1" element={<Protected><CompanyRequired><Layout><Gstr1FilingPage /></Layout></CompanyRequired></Protected>} />
-      <Route path="/gstr3b" element={<Protected><CompanyRequired><Layout><Gstr3bWorksheetPage /></Layout></CompanyRequired></Protected>} />
+      <Route path="/gstr1" element={<Protected><CompanyRequired><Layout><RegularDealerOnly returnName="GSTR-1 filing"><Gstr1FilingPage /></RegularDealerOnly></Layout></CompanyRequired></Protected>} />
+      <Route path="/gstr3b" element={<Protected><CompanyRequired><Layout><RegularDealerOnly returnName="GSTR-3B worksheet"><Gstr3bWorksheetPage /></RegularDealerOnly></Layout></CompanyRequired></Protected>} />
+      <Route path="/composition-returns" element={<Protected><CompanyRequired><Layout><CompositionReturnsPage /></Layout></CompanyRequired></Protected>} />
       <Route path="/tds" element={<Protected><CompanyRequired><Layout><TdsReportPage /></Layout></CompanyRequired></Protected>} />
       <Route path="/cash-bank" element={<Protected><CompanyRequired><Layout><CashBankPage /></Layout></CompanyRequired></Protected>} />
       <Route path="/cash-bank/accounts" element={<Protected><CompanyRequired><Layout><CashBankAccountsPage /></Layout></CompanyRequired></Protected>} />

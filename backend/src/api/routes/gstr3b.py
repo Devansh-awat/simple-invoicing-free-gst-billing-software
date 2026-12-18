@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from src.api.composition_guard import require_regular_dealer
 from src.api.deps import get_active_company, get_current_user
 from src.core.analytics import distinct_id_for, track
 from src.core.csv_safety import csv_text as _csv_text
@@ -142,6 +143,7 @@ def gstr3b_worksheet(
     current_user: User = Depends(get_current_user),
     active_company: CompanyProfile = Depends(get_active_company),
 ):
+    require_regular_dealer(active_company, "GSTR-3B")
     period = _period(from_date, to_date)
     worksheet = _worksheet(db, period, active_company)
     track(
@@ -168,6 +170,7 @@ def gstr3b_export_csv(
     current_user: User = Depends(get_current_user),
     active_company: CompanyProfile = Depends(get_active_company),
 ):
+    require_regular_dealer(active_company, "GSTR-3B")
     period = _period(from_date, to_date)
     worksheet = _worksheet(db, period, active_company)
     body = _worksheet_csv(worksheet, active_company)
@@ -192,6 +195,7 @@ def gstr3b_export_pdf(
     current_user: User = Depends(get_current_user),
     active_company: CompanyProfile = Depends(get_active_company),
 ):
+    require_regular_dealer(active_company, "GSTR-3B")
     period = _period(from_date, to_date)
     worksheet = _worksheet(db, period, active_company)
     resolved_paper = resolve_paper(paper, active_company, report=True)

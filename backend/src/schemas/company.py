@@ -1,3 +1,5 @@
+from datetime import date
+
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
@@ -163,6 +165,16 @@ class CompanyProfileOut(CompanyProfileBase):
     enable_purchase_tds: bool = False
     enable_tcs: bool = False
     enable_sales_persons: bool = False
+    # GST registration type: regular (tax invoices, GSTR-1/3B) or composition (bills
+    # of supply, CMP-08/GSTR-4). Not on CompanyProfileBase, so the company form's PUT
+    # can never flip it; PUT /company/gst-registration changes it.
+    gst_registration_type: Literal["regular", "composition"] = "regular"
+    composition_category: Literal["trader", "manufacturer", "restaurant", "services"] | None = None
+    # The total rate in force (CGST + SGST), stored or the category's default.
+    composition_rate: float | None = None
+    # True when the owner typed their own rate; False when the category default applies.
+    composition_rate_custom: bool = False
+    composition_since: date | None = None
     logo_data: str | None = None
     logo_mime_type: str | None = None
     terms: list[CompanyTermOut] = []
@@ -181,6 +193,44 @@ class InvoiceDesignUpdate(BaseModel):
     invoice_accent: InvoiceAccentName
     invoice_logo_position: InvoiceLogoPosition
     invoice_text_styles: InvoiceTextStyles | None = None
+
+
+class GstRegistrationUpdate(BaseModel):
+    """PUT /company/gst-registration.
+
+    ``composition_rate`` is the total percent (CGST + SGST). Left out or null, the
+    category's rate under the current rules applies.
+    """
+
+    gst_registration_type: Literal["regular", "composition"]
+    composition_category: Literal["trader", "manufacturer", "restaurant", "services"] | None = None
+    composition_rate: float | None = Field(default=None, gt=0, le=28)
+    # The date the company joined the scheme (from the CMP-02 order or registration).
+    composition_since: date | None = None
+
+    @model_validator(mode="after")
+    def category_for_composition(self):
+        if self.gst_registration_type == "composition":
+            if self.composition_category is None:
+                raise ValueError("Pick a composition category: trader, manufacturer, restaurant or services.")
+            if self.composition_since is None:
+                raise ValueError("Enter the date the company joined the composition scheme.")
+            if self.composition_since < date(2017, 7, 1):
+                raise ValueError("GST started on 1 July 2017: the scheme date cannot be earlier.")
+        if self.gst_registration_type == "regular":
+            self.composition_category = None
+            self.composition_rate = None
+            self.composition_since = None
+        return self
+
+
+class CompositionCategoryInfo(BaseModel):
+    key: str
+    label: str
+    default_rate: float
+    tax_base: str
+    turnover_limit_note: str
+    source: str
 
 
 class CompanyProfileOutWithLogo(CompanyProfileOut):

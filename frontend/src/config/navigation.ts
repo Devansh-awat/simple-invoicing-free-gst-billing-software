@@ -88,6 +88,10 @@ export type NavLeaf = {
   description?: string;
   /** Hide the link unless the active company has sales persons switched on (`enable_sales_persons`, #1484). */
   salesPersonsOnly?: boolean;
+  /** Only for a regular GST dealer: GSTR-1 and GSTR-3B are not filed under the composition scheme. */
+  regularOnly?: boolean;
+  /** Only under the GST composition scheme (CMP-08, GSTR-4). */
+  compositionOnly?: boolean;
 };
 
 /** A top-level rail row: either a leaf link, or a section that discloses one. */
@@ -182,9 +186,17 @@ export const PRIMARY_NAV: NavEntry[] = [
       // Was the second tab of /tax-ledger. A three-step filing wizard is a
       // destination, not a view of the ledger beside it — and buried in a tab
       // it was unreachable from the rail, unlinkable, and lost on reload.
-      { to: '/gstr1', label: 'GSTR-1 Filing', icon: FileCheck2, shortcutAction: 'go_gstr1' },
+      { to: '/gstr1', label: 'GSTR-1 Filing', icon: FileCheck2, shortcutAction: 'go_gstr1', regularOnly: true },
       // "Worksheet", not "Filing": it estimates from the books and files nothing.
-      { to: '/gstr3b', label: 'GSTR-3B Worksheet', icon: ClipboardList, shortcutAction: 'go_gstr3b' },
+      { to: '/gstr3b', label: 'GSTR-3B Worksheet', icon: ClipboardList, shortcutAction: 'go_gstr3b', regularOnly: true },
+      // A composition dealer's returns in place of the two above.
+      {
+        to: '/composition-returns',
+        label: 'CMP-08 & GSTR-4',
+        title: 'Composition Returns',
+        icon: FileCheck2,
+        compositionOnly: true,
+      },
       { to: '/tds', label: 'TDS', icon: Percent },
       { to: '/reports/tcs-collected', label: 'TCS Collected', icon: Percent, tcsOnly: true },
       { to: '/reports/sales-persons', label: 'Sales by person', icon: Users, salesPersonsOnly: true },
@@ -386,10 +398,15 @@ export function visiblePrimaryNav(
   canManagePlatform = false,
   tcsEnabled = false,
   salesPersonsEnabled = false,
+  composition = false,
 ): NavEntry[] {
   // `salesPersonsOnly` works like `tcsOnly`, checked here rather than in isNavItemVisible.
+  // So do `regularOnly` / `compositionOnly`, from the company's GST registration type.
   const visible = (item: NavLeaf) =>
-    isNavItemVisible(item, isAdmin, canManagePlatform, tcsEnabled) && (!item.salesPersonsOnly || salesPersonsEnabled);
+    isNavItemVisible(item, isAdmin, canManagePlatform, tcsEnabled) &&
+    (!item.salesPersonsOnly || salesPersonsEnabled) &&
+    (!item.regularOnly || !composition) &&
+    (!item.compositionOnly || composition);
   return PRIMARY_NAV.flatMap<NavEntry>((entry) => {
     if (entry.kind === 'link') {
       return visible(entry) ? [entry] : [];

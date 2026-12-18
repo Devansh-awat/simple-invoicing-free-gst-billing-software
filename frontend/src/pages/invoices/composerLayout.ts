@@ -136,9 +136,20 @@ export function placeOfSupplyMode({
 }
 
 /** "Karnataka (29) · CGST + SGST", or "· IGST" for a sale to another state. */
-export function placeOfSupplyLineText(code: string, interstate: boolean): string {
+export function placeOfSupplyLineText(code: string, interstate: boolean, chargesGst = true): string {
   const name = GST_STATES.find((state) => state.code === code)?.name ?? code;
+  // A Bill of Supply charges no GST, so naming the tax heads would mislead.
+  if (!chargesGst) return `${name} (${code})`;
   return `${name} (${code}) · ${interstate ? 'IGST' : 'CGST + SGST'}`;
+}
+
+/** Shown on a composition dealer's Bill of Supply to another state; saving is still allowed. */
+export const INTERSTATE_BILL_OF_SUPPLY_WARNING =
+  'This sale goes to another state. A composition dealer cannot make inter-state supplies ' +
+  '(section 10(2)(c) for goods, 10(2A)(b) for services). Check the place of supply before saving.';
+
+export function interstateBillOfSupplyWarning(isBillOfSupply: boolean, interstate: boolean): string | null {
+  return isBillOfSupply && interstate ? INTERSTATE_BILL_OF_SUPPLY_WARNING : null;
 }
 
 /** A line's GST rate as shown in its GST column: "5%", "0.25%". */

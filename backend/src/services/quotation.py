@@ -50,6 +50,7 @@ from src.schemas.quotation import (
     QuotationStatusUpdate,
     QuotationUpdate,
 )
+from src.services.composition import is_composition
 from src.services.company_access import company_scope
 from src.services.document_totals import (
     apply_discount_and_round_off,
@@ -292,8 +293,14 @@ def _apply_payload(
     _reject_lines_conversion_would_refuse(validated)
 
     items: list[QuotationItem] = []
+    # A composition dealer cannot charge GST, so its quotations quote none either:
+    # converting one gives the same total as the bill of supply it becomes.
+    no_gst = is_composition(company)
+    if no_gst:
+        quotation.tax_inclusive = False
     for result in processor.calculate_totals(
-        validated, payload.tax_inclusive, currency_code=quotation.company_currency_code
+        validated, bool(quotation.tax_inclusive), currency_code=quotation.company_currency_code,
+        charge_gst=not no_gst,
     ):
         require_money_fits(
             result["taxable_amount"],
@@ -324,7 +331,7 @@ def _apply_payload(
     # place of supply across and works the split out again.
     interstate = invoice_is_interstate(quotation)
     assign_item_tax_split(
-        items, interstate_supply=interstate, tax_inclusive=payload.tax_inclusive
+        items, interstate_supply=interstate, tax_inclusive=bool(quotation.tax_inclusive)
     )
     # Before GST on a new quotation, the stored way on an edit (#1154), as invoices do.
     quotation.discount_mode = resolve_discount_mode(quotation.discount_mode, payload.discount_mode, creating=False)

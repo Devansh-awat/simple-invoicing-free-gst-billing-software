@@ -65,6 +65,7 @@ DIRECT_TABLES: tuple[str, ...] = (
     "buyers",
     "company_accounts",
     "company_terms",
+    "composition_return_filings",
     "credit_note_items",
     "credit_notes",
     "delivery_challans",

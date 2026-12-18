@@ -41,7 +41,7 @@ export default function InvoicesTable({ invoices, currencyCode, onRowClick, sale
           {invoices.map((invoice) => {
             const isCredit = invoice.voucher_type === 'purchase';
             const isCancelled = invoice.status === 'cancelled';
-            const typeLabel = isCredit ? 'Purchase' : 'Sales';
+            const typeLabel = isCredit ? 'Purchase' : invoice.bill_of_supply ? 'Bill of Supply' : 'Sales';
 
             return (
               <tr

@@ -180,6 +180,8 @@ class InvoiceItemOut(BaseModel):
     quantity: float
     unit_price: float
     gst_rate: float
+    # Bill of supply lines only: the product rate kept for CMP-08, never charged.
+    catalogue_gst_rate: float | None = None
     taxable_amount: float
     tax_amount: float
     cgst_amount: float
@@ -237,6 +239,8 @@ class InvoiceOut(BaseModel):
     company_additional_info: str | None = None
     company_terms_text: str | None = None
     voucher_type: str
+    # A composition dealer's sale: a bill of supply with no GST (rule 49).
+    bill_of_supply: bool = False
     place_of_supply: str | None = None
     supplier_invoice_number: str | None = None
     reference_notes: str | None = None

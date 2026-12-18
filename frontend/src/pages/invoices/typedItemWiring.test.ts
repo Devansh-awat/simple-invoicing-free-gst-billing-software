@@ -388,9 +388,9 @@ describe('Create invoice with text typed over a picked customer', () => {
 
 /* #1372: GST is read-only and appears only after an item is selected. */
 describe('GST rate on a bill line', () => {
-  it('shows GST only when a catalogue item is selected', () => {
+  it('shows GST only when a catalogue item is selected, and never on a bill of supply', () => {
     expect(page).toMatch(
-      /\{selectedProduct \? \(\s*<span className="line-item__gst">\{lineGstLabel\(gstRate\)\}<\/span>\s*\) : null\}/,
+      /\{selectedProduct && chargesGst \? \(\s*<span className="line-item__gst">\{lineGstLabel\(gstRate\)\}<\/span>\s*\) : null\}/,
     );
   });
 

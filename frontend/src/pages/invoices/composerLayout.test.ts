@@ -7,6 +7,7 @@ import {
   lineGstRate,
   lineHasDetails,
   moreOptionsSummary,
+  interstateBillOfSupplyWarning,
   placeOfSupplyLineText,
   placeOfSupplyMode,
   toggleLineDetails,
@@ -145,6 +146,19 @@ describe('placeOfSupplyLineText', () => {
   it('names the state, its code and the tax heads', () => {
     expect(placeOfSupplyLineText('29', false)).toBe('Karnataka (29) · CGST + SGST');
     expect(placeOfSupplyLineText('27', true)).toBe('Maharashtra (27) · IGST');
+  });
+
+  it('names no tax heads on a Bill of Supply', () => {
+    expect(placeOfSupplyLineText('27', false, false)).toBe('Maharashtra (27)');
+    expect(placeOfSupplyLineText('29', true, false)).toBe('Karnataka (29)');
+  });
+});
+
+describe('interstateBillOfSupplyWarning', () => {
+  it('warns only on a Bill of Supply to another state', () => {
+    expect(interstateBillOfSupplyWarning(true, true)).toMatch(/section 10\(2\)\(c\)/);
+    expect(interstateBillOfSupplyWarning(true, false)).toBeNull();
+    expect(interstateBillOfSupplyWarning(false, true)).toBeNull();
   });
 });
 

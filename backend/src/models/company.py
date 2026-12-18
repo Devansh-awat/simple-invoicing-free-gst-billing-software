@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Integer, Numeric, String, Text, text
+from sqlalchemy import JSON, Boolean, CheckConstraint, Column, Date, Integer, Numeric, String, Text, text
 from sqlalchemy.orm import relationship
 
 from src.db.base import Base
@@ -24,6 +24,15 @@ class CompanyProfile(Base):
         CheckConstraint(
             "invoice_logo_position IS NULL OR invoice_logo_position IN ('left', 'centre')",
             name="ck_company_profiles_invoice_logo_position",
+        ),
+        # GST registration type: see src/services/composition.py.
+        CheckConstraint(
+            "gst_registration_type IN ('regular', 'composition')",
+            name="ck_company_profiles_gst_registration_type",
+        ),
+        CheckConstraint(
+            "composition_category IS NULL OR composition_category IN ('trader', 'manufacturer', 'restaurant', 'services')",
+            name="ck_company_profiles_composition_category",
         ),
     )
 
@@ -89,4 +98,21 @@ class CompanyProfile(Base):
     # 20261204000001 (run on every start-up after create_all), not here: the tests
     # build this schema on SQLite too.
     invoice_text_styles = Column(JSON(none_as_null=True), nullable=True)
+    # GST registration type. 'regular' (every company until it says otherwise)
+    # issues tax invoices and files GSTR-1/GSTR-3B. 'composition' (section 10 CGST
+    # Act) issues bills of supply with no GST on them and files CMP-08 quarterly
+    # and GSTR-4 yearly. Read when a sales bill is saved: each bill keeps what it
+    # was issued as (invoices.bill_of_supply), so switching never rewrites history.
+    gst_registration_type = Column(String(16), nullable=False, default="regular", server_default=text("'regular'"))
+    # Which composition rate applies (Rule 7 CGST Rules / Notification 2/2019-CT(Rate)):
+    # trader, manufacturer, restaurant or services. NULL for a regular company.
+    composition_category = Column(String(16), nullable=True)
+    # The total composition rate in percent (CGST + SGST, split equally), e.g. 1.00.
+    # Stored rather than derived so the owner can follow a rate change before the
+    # app does. NULL = the category's default in src/services/composition.py.
+    composition_rate = Column(Numeric(5, 2), nullable=True)
+    # The date the company joined the composition scheme (the CMP-02 / registration
+    # date). Quarters that end before it were filed as a regular dealer, so CMP-08
+    # does not ask for them. NULL for a regular company.
+    composition_since = Column(Date, nullable=True)
     terms = relationship("CompanyTerm", back_populates="company", order_by="CompanyTerm.serial_number", cascade="all, delete-orphan")
