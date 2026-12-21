@@ -5,6 +5,7 @@ import {
   registrationError,
   registrationFormFrom,
   registrationPayload,
+  shouldScrollToRegistration,
   switchWarning,
 } from './registration';
 
@@ -98,5 +99,22 @@ describe('today for the scheme date', () => {
   it('is the local date, so today is accepted just after midnight in India', () => {
     expect(registrationError({ ...form, since: '2026-12-21' }, GSTIN)).toBeNull();
     expect(registrationError({ ...form, since: '2026-12-22' }, GSTIN)).toMatch(/future/);
+  });
+});
+
+describe('scrolling to the card from #gst-registration', () => {
+  const visit = { hash: '#gst-registration', cardShown: true, visit: 'a', scrolledVisit: null };
+
+  it('waits for the card, then scrolls once per visit', () => {
+    expect(shouldScrollToRegistration({ ...visit, cardShown: false })).toBe(false);
+    expect(shouldScrollToRegistration(visit)).toBe(true);
+    expect(shouldScrollToRegistration({ ...visit, scrolledVisit: 'a' })).toBe(false);
+    // The badge tapped again while the page is open is a new visit.
+    expect(shouldScrollToRegistration({ ...visit, visit: 'b', scrolledVisit: 'a' })).toBe(true);
+  });
+
+  it('leaves the page at the top without the hash', () => {
+    expect(shouldScrollToRegistration({ ...visit, hash: '' })).toBe(false);
+    expect(shouldScrollToRegistration({ ...visit, hash: '#invoice-series' })).toBe(false);
   });
 });

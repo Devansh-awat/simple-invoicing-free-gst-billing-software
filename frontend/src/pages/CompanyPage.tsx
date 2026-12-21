@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import api, { getApiErrorCode, getApiErrorDetails, getApiErrorMessage } from '../api/client';
@@ -34,6 +34,7 @@ import { adoptCompanyId } from '../lib/pageCompany';
 import { useLoadTimeout } from '../hooks/useLoadTimeout';
 import CompanyProfileLoading from '../components/CompanyProfileLoading';
 import GstRegistrationCard from '../components/GstRegistrationCard';
+import { shouldScrollToRegistration } from '../features/composition/registration';
 import { companySetupQuery } from '../lib/companySetupQuery';
 import { useAuth } from '../context/AuthContext';
 
@@ -894,6 +895,15 @@ export default function CompanyPage() {
   const [gstTouched, setGstTouched] = useState(false);
   const invalidGst = gstinError(form.gst);
   const gstError = identityErrors.gst ?? (gstTouched || form.gst.length >= GSTIN_LENGTH ? invalidGst : null);
+  /* #gst-registration (the sidebar badge): scroll to the card once it has rendered. */
+  const { hash, key: visit } = useLocation();
+  const scrolledVisitRef = useRef<string | null>(null);
+  const registrationCardShown = !loading && companyId > 0;
+  useEffect(() => {
+    if (!shouldScrollToRegistration({ hash, cardShown: registrationCardShown, visit, scrolledVisit: scrolledVisitRef.current })) return;
+    scrolledVisitRef.current = visit;
+    document.getElementById('gst-registration')?.scrollIntoView({ block: 'start' });
+  }, [hash, registrationCardShown, visit]);
   // No "Complete company setup" popup any more: it was one more click between a
   // new user and the form, and read as homework. The short form says it instead.
   const setupRequiredByRoute = searchParams.get('setup') === 'required';
@@ -1760,7 +1770,7 @@ export default function CompanyPage() {
         </article>
 
         {/* GST registration: regular or composition scheme */}
-        {!loading && companyId > 0 && (
+        {registrationCardShown && (
           <GstRegistrationCard
             company={sharedProfile.data ?? null}
             savedGstin={savedGstin}

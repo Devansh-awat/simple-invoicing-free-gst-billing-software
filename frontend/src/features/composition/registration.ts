@@ -48,6 +48,28 @@ export function registrationError(
   return null;
 }
 
+/** The sidebar badge and the CMP-08 page link to the card with this hash. */
+export const REGISTRATION_HASH = '#gst-registration';
+
+/**
+ * Whether to scroll to the card now. The browser looks for the hash before the page
+ * has drawn the card, so the page does it, once per visit (`visit` is the router's
+ * location key, `scrolledVisit` the last one it scrolled for).
+ */
+export function shouldScrollToRegistration({
+  hash,
+  cardShown,
+  visit,
+  scrolledVisit,
+}: {
+  hash: string;
+  cardShown: boolean;
+  visit: string;
+  scrolledVisit: string | null;
+}): boolean {
+  return hash === REGISTRATION_HASH && cardShown && visit !== scrolledVisit;
+}
+
 /** A hint under the rate box when the typed rate needs one, or null. */
 export function rateHint(rate: string): string | null {
   if (rate.trim() !== '' && Number(rate) === 0) {
