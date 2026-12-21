@@ -21,6 +21,18 @@ export const ALL_DOCUMENT_TYPES: TemplateDocumentType[] = [
   'delivery_challan',
 ];
 
+/** Each paper's width in CSS pixels (96 to the inch), for the quick preview. */
+const PAPER_WIDTH_PX = { a4: 794, a5: 559, thermal80: 302, thermal58: 219 } as const;
+
+/**
+ * How the quick preview fits its box: the page keeps its paper width and is scaled
+ * down to a narrower box, so a phone shows the whole bill. It is never scaled up.
+ */
+export function previewFit(boxWidth: number, paper: keyof typeof PAPER_WIDTH_PX): { width: number; scale: number } | null {
+  const width = PAPER_WIDTH_PX[paper];
+  return boxWidth > 0 && boxWidth < width ? { width, scale: boxWidth / width } : null;
+}
+
 export const PAPER_LABELS = { a4: 'A4', a5: 'A5', thermal80: 'Thermal 80 mm', thermal58: 'Thermal 58 mm' } as const;
 
 /** Document types a company may pick. A composition company issues no tax invoice. */
@@ -88,14 +100,26 @@ export function toggle<T>(list: T[], value: T, on: boolean): T[] {
   return on ? (list.includes(value) ? list : [...list, value]) : list.filter((v) => v !== value);
 }
 
-export function blankTemplate(meta: Pick<TemplateVariables, 'starter_html' | 'starter_css' | 'composition'>): TemplateInput {
+type StarterMeta = Pick<TemplateVariables, 'starter_html' | 'starter_tax_html' | 'tax_document_types' | 'composition'>;
+
+/**
+ * The HTML after the ticked types change. A starter design nobody has edited yet
+ * follows them, with GST columns only where they may print; anything else is kept.
+ */
+export function starterFor(html: string, types: TemplateDocumentType[], meta: StarterMeta): string {
+  if (html !== meta.starter_html && html !== meta.starter_tax_html) return html;
+  return allowsTaxVariables(types, meta) ? meta.starter_tax_html : meta.starter_html;
+}
+
+export function blankTemplate(meta: StarterMeta & Pick<TemplateVariables, 'starter_css'>): TemplateInput {
+  const types: TemplateDocumentType[] = [meta.composition ? 'bill_of_supply' : 'tax_invoice'];
   return {
     name: 'My letterhead',
     description: null,
-    document_types: [meta.composition ? 'bill_of_supply' : 'tax_invoice'],
+    document_types: types,
     default_for: [],
     paper: 'a4',
-    html: meta.starter_html,
+    html: starterFor(meta.starter_html, types, meta),
     css: meta.starter_css,
     custom_fields: {},
   };

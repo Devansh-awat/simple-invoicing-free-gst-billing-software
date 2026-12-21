@@ -37,6 +37,8 @@ import {
   snippetFor,
   problemFromBody,
   isTemplateDirty,
+  previewFit,
+  starterFor,
   toggle,
   type CustomRow,
   type TemplateProblem,
@@ -272,6 +274,9 @@ function TemplateEditor({
   const htmlRef = useRef<HTMLTextAreaElement>(null);
   const cssRef = useRef<HTMLTextAreaElement>(null);
   const lastFocused = useRef<'html' | 'css'>('html');
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [previewWidth, setPreviewWidth] = useState(0);
+  const fit = previewFit(previewWidth, input.paper);
 
   const types = selectableTypes(meta.composition);
   const allowTax = allowsTaxVariables(input.document_types, meta);
@@ -281,6 +286,14 @@ function TemplateEditor({
     { input: { ...initial.input, custom_fields: undefined }, customFields: startFields },
     { input: { ...input, custom_fields: undefined }, customFields: custom.fields },
   );
+
+  useEffect(() => {
+    const box = previewRef.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => setPreviewWidth(box.clientWidth));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   function back() {
     if (dirty) setLeaving(true);
@@ -438,7 +451,11 @@ function TemplateEditor({
                             checked={on}
                             onChange={(e) => {
                               const next = toggle(input.document_types, type, e.target.checked);
-                              set({ document_types: next, default_for: cleanDefaults(next, input.default_for) });
+                              set({
+                                document_types: next,
+                                default_for: cleanDefaults(next, input.default_for),
+                                html: starterFor(input.html, next, meta),
+                              });
                             }}
                           />
                           {meta.document_types[type]}
@@ -450,7 +467,7 @@ function TemplateEditor({
                               checked={input.default_for.includes(type)}
                               onChange={(e) => set({ default_for: toggle(input.default_for, type, e.target.checked) })}
                             />
-                            default
+                            Default
                           </label>
                         ) : null}
                       </div>
@@ -546,7 +563,14 @@ function TemplateEditor({
             <p className="field-hint" style={{ margin: 0 }}>
               The PDF can look slightly different. Use “Preview PDF” to see exactly what prints.
             </p>
-            <iframe className="tpl-preview" title="Template preview" sandbox="" srcDoc={previewDoc} />
+            <div ref={previewRef} className="tpl-preview">
+              <iframe
+                title="Template preview"
+                sandbox=""
+                srcDoc={previewDoc}
+                style={fit ? { width: fit.width, height: `${100 / fit.scale}%`, transform: `scale(${fit.scale})` } : undefined}
+              />
+            </div>
           </article>
         </div>
 

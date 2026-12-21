@@ -55,7 +55,9 @@ export type TemplateVariables = {
   composition: boolean;
   variables: TemplateVariable[];
   css_notes: string[];
+  /** The starter for documents without tax, and the one for documents that must show it. */
   starter_html: string;
+  starter_tax_html: string;
   starter_css: string;
 };
 

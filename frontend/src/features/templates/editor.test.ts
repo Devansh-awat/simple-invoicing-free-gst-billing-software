@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   allowsTaxVariables,
+  blankTemplate,
   cleanDefaults,
   customFieldsFrom,
   exportFileName,
   insertAt,
   paletteGroups,
   parseImportFile,
+  previewFit,
   problemText,
   selectableTypes,
   snippetFor,
+  starterFor,
   templateProblem,
   toggle,
 } from './editor';
-import type { TemplateVariable } from './types';
+import type { TemplateDocumentType, TemplateVariable } from './types';
 
 const v = (path: string, group: string, extra: Partial<TemplateVariable> = {}): TemplateVariable => ({
   path,
@@ -147,5 +150,35 @@ describe('isTemplateDirty', () => {
     expect(isTemplateDirty(base, { input: { name: 'A', html: '<p></p>' }, customFields: {} })).toBe(false);
     expect(isTemplateDirty(base, { input: { name: 'A', html: '<p>x</p>' }, customFields: {} })).toBe(true);
     expect(isTemplateDirty(base, { input: { name: 'A', html: '<p></p>' }, customFields: { fssai: '1' } })).toBe(true);
+  });
+});
+
+describe('the starter design', () => {
+  const meta = {
+    tax_document_types: ['tax_invoice', 'quotation', 'proforma', 'credit_note'] as TemplateDocumentType[],
+    composition: false,
+    starter_html: 'plain',
+    starter_tax_html: 'with GST',
+    starter_css: '',
+  };
+
+  it('opens with GST for a tax invoice and without it for a composition company', () => {
+    expect(blankTemplate(meta)).toMatchObject({ document_types: ['tax_invoice'], html: 'with GST' });
+    expect(blankTemplate({ ...meta, composition: true })).toMatchObject({ document_types: ['bill_of_supply'], html: 'plain' });
+  });
+
+  it('follows the ticked types until somebody edits it', () => {
+    expect(starterFor('with GST', ['delivery_challan'], meta)).toBe('plain');
+    expect(starterFor('plain', ['quotation'], meta)).toBe('with GST');
+    expect(starterFor('with GST, edited', ['delivery_challan'], meta)).toBe('with GST, edited');
+  });
+});
+
+describe('previewFit', () => {
+  it('scales the page down to a narrow box and never up', () => {
+    expect(previewFit(397, 'a4')).toEqual({ width: 794, scale: 0.5 });
+    expect(previewFit(900, 'a4')).toBeNull();
+    expect(previewFit(316, 'thermal80')).toBeNull();
+    expect(previewFit(0, 'a4')).toBeNull();
   });
 });
