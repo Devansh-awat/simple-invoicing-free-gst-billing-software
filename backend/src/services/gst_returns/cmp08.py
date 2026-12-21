@@ -201,10 +201,13 @@ def rupees(value: Decimal) -> Decimal:
     return value.quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(Decimal("0.01"))
 
 
-def payable_split(amount: Decimal) -> tuple[Decimal, Decimal]:
-    """(CGST, SGST) payable: halves of the exact amount, each rounded to the rupee."""
-    cgst, sgst = split_tax(amount)
-    return rupees(cgst), rupees(sgst)
+def head_tax(base: Decimal, rate: Decimal) -> Decimal:
+    """CGST payable on ``base``, and SGST too: half the rate each, rounded once to the rupee.
+
+    Both heads have the same rate on the same base, so they are always equal. Rounding
+    the total to paise and halving it first can put the halves on either side of 50 paise.
+    """
+    return rupees(base * rate / Decimal("200"))
 
 
 def _before_scheme(quarter: CompositionQuarter, category: str, rule, rate: Decimal, since: date, filing) -> Cmp08Statement:
@@ -361,7 +364,7 @@ def build_cmp08(
     in_base = (rule.tax_base == "turnover") if exempt_in_tax_base is None else exempt_in_tax_base
     base = outward if in_base else _q(outward - exempt)
     tax_exact = _q(base * rate / Decimal("100"))
-    cgst, sgst = payable_split(tax_exact)
+    cgst = sgst = head_tax(base, rate)
     tax = cgst + sgst
 
     rcm_note = (
@@ -378,8 +381,9 @@ def build_cmp08(
 
     overdue = filing.status == "pending" and today > quarter.due_date
     paid_on = filing.paid_on or (today if filing.status == "pending" else None)
-    interest = interest_estimate(tax, quarter.due_date, paid_on) if paid_on else ZERO
-    interest_cgst, interest_sgst = payable_split(interest)
+    interest_cgst = interest_sgst = (
+        rupees(interest_estimate(cgst, quarter.due_date, paid_on)) if paid_on else ZERO
+    )
     interest = interest_cgst + interest_sgst
     rows = [
         TableRow(

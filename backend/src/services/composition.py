@@ -188,7 +188,8 @@ def interest_estimate(tax: Decimal, due: date, paid_on: date) -> Decimal:
     if tax <= 0 or paid_on <= due:
         return Decimal("0.00")
     days = (paid_on - due).days
-    return (tax * INTEREST_RATE_PERCENT / Decimal("100") * Decimal(days) / Decimal("365")).quantize(Decimal("0.01"))
+    """Exact, so the caller rounds it once."""
+    return tax * INTEREST_RATE_PERCENT / Decimal("100") * Decimal(days) / Decimal("365")
 
 
 # Shown wherever the app would otherwise compute input tax credit.
