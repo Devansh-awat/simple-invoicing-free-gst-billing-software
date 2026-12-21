@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isRegistrationDirty,
   rateHint,
@@ -77,5 +77,26 @@ describe('GST registration form', () => {
     expect(switchWarning('regular', 'regular')).toBeNull();
     expect(switchWarning('regular', 'composition')).toMatch(/Bills of Supply/);
     expect(switchWarning('composition', 'regular')).toMatch(/tax invoices/);
+  });
+});
+
+describe('today for the scheme date', () => {
+  const form = { type: 'composition' as const, category: 'trader' as const, rate: '' };
+
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'Asia/Kolkata');
+    vi.useFakeTimers();
+    // 00:30 on 21 December in India, still 20 December in UTC.
+    vi.setSystemTime(new Date('2026-12-20T19:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('is the local date, so today is accepted just after midnight in India', () => {
+    expect(registrationError({ ...form, since: '2026-12-21' }, GSTIN)).toBeNull();
+    expect(registrationError({ ...form, since: '2026-12-22' }, GSTIN)).toMatch(/future/);
   });
 });

@@ -5,7 +5,7 @@ rate, cannot run GSTR-1 / GSTR-3B, gets no input tax credit, and files CMP-08 /
 GSTR-4 worked out from the same books. A regular company is unchanged.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -169,6 +169,15 @@ def test_switching_to_composition_needs_a_category_and_keeps_an_edited_rate(clie
     profile = _ok(_set_scheme(client, "regular"))
     assert profile["composition_category"] is None and profile["composition_rate"] is None
     assert profile["composition_since"] is None
+
+
+def test_the_joining_date_cannot_be_after_today_in_india(client, books, monkeypatch):
+    # 00:30 on 21 December in India is still 20 December in UTC.
+    monkeypatch.setattr("src.services.gst_tax_service.india_today", lambda: date(2026, 12, 21))
+    refused = _set_scheme(client, since="2026-12-22")
+    assert refused.status_code == 422 and "cannot be in the future" in refused.text
+    assert _ok(client.get("/api/company/"))["gst_registration_type"] == "regular"
+    assert _ok(_set_scheme(client, since="2026-12-21"))["composition_since"] == "2026-12-21"
 
 
 # --- bills of supply ----------------------------------------------------------

@@ -27,7 +27,7 @@ Nothing on this page changes anything for you. New and existing companies stay *
 | Services / mixed supplies (section 10(2A)) | 6% (3% + 3%) | Taxable supplies in the state |
 
 4. Leave **Composition rate** blank to use the current rate. Type a different rate only if the GST Council changes it. The rate must be above 0. The app stores a blank as "the default", so an app update with a new rate applies to you automatically.
-5. Enter **Composition scheme from**: the date you joined the scheme, as shown on your registration (or the CMP-02 approval). Quarters that ended before it show **Before you joined** on the returns page, with nothing to file. In the quarter you joined, only sales from that date count.
+5. Enter **Composition scheme from**: the date you joined the scheme, as shown on your registration (or the CMP-02 approval). Quarters that ended before it show **Before you joined** on the returns page, with nothing to file. In the quarter you joined, only sales from that date count. The date cannot be in the future.
 6. Click **Save GST registration** and confirm.
 
 The sidebar now shows a **Composition scheme** badge with your category and rate, so you always know which documents your shop issues. Click it to come back here.
