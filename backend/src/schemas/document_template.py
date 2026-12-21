@@ -82,7 +82,9 @@ class TemplateVariablesOut(BaseModel):
     composition: bool
     variables: list[TemplateVariableOut]
     css_notes: list[str]
+    # For documents without tax, and for those that must show it.
     starter_html: str
+    starter_tax_html: str
     starter_css: str
 
 

@@ -705,6 +705,7 @@ def build_credit_note_html(
         products={p.id: p for p in products},
         ledger=credit_note.ledger,
         against=[inv.invoice_number or f"INV-{inv.id}" for inv in invoices],
+        place_of_supply=invoices[0].place_of_supply if invoices else None,
     )
     if custom is not None:
         return custom

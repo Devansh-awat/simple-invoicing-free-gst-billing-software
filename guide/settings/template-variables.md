@@ -73,6 +73,8 @@ Variables marked **Tax Invoice templates only** can be used only in a template w
 | `document.due_date` | Due date (invoices), valid until (quotations) | 01 Jan 2027 |  |
 | `document.place_of_supply` | Place of supply with state name | Maharashtra (27) |  |
 | `document.reverse_charge` | Tax payable on reverse charge: Yes or No | No | **Tax Invoice templates only** |
+| `document.is_interstate` | True when the document carries IGST rather than CGST and SGST | False | **Tax Invoice templates only** |
+| `document.prices_include_tax` | True when the rates typed on the document include GST | False | **Tax Invoice templates only** |
 | `document.is_bill_of_supply` | True on a composition dealer's bill of supply | False |  |
 | `document.composition_declaration` | The mandatory composition declaration (empty unless a bill of supply) | Composition taxable person, not eligible to collect tax on supplies |  |
 | `document.terms` | Terms and conditions text | Goods once sold will not be taken back. |  |
@@ -111,7 +113,8 @@ Variables marked **Tax Invoice templates only** can be used only in a template w
 | Variable | What it is | Example | Notes |
 |---|---|---|---|
 | `totals.subtotal` | Sum of line values before the bill discount | ₹33,052.00 |  |
-| `totals.discount` | Bill discount (empty if none) | ₹500.00 |  |
+| `totals.discount` | Bill discount taken before GST (empty if none) | ₹500.00 |  |
+| `totals.discount_after_tax` | Bill discount taken after GST, on older bills (empty if none) | ₹100.00 | **Tax Invoice templates only** |
 | `totals.taxable_value` | Total taxable value (value of supply on a bill of supply) | ₹32,552.00 |  |
 | `totals.cgst` | Total CGST | ₹1,140.00 | **Tax Invoice templates only** |
 | `totals.sgst` | Total SGST | ₹1,140.00 | **Tax Invoice templates only** |

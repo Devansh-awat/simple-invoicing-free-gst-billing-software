@@ -13,7 +13,7 @@ If you never make a template, nothing changes: every document keeps the built-in
 
 ## Make a template
 
-1. Click **New template**. It starts from a simple, working starter design.
+1. Click **New template**. It starts from a simple, working starter design. For a tax document it shows the taxable value and GST rate of each line, the CGST and SGST (or IGST) and the place of supply. For a Bill of Supply or a delivery challan it shows no tax.
 2. Give it a **name** and pick the **paper**. A template is used only when a document is printed on that paper. Other sizes keep the built-in design.
 3. Under **Used for**, tick the document types it is for:
 
@@ -25,9 +25,11 @@ If you never make a template, nothing changes: every document keeps the built-in
    | **Credit / Debit Note** | A credit or debit note |
    | **Delivery Challan** | A delivery challan |
 
-4. Tick **default** next to each type this template should replace the built-in design for. Each type has at most one default: making this one the default takes it from any other template.
+4. Tick **Default** next to each type this template should replace the built-in design for. Each type has at most one default: making this one the default takes it from any other template.
 5. Edit the **HTML** and **CSS**. Click a variable in the **Variables** panel to insert it at the cursor. Each one has a description and an example. The full list is in the [variable reference](./template-variables).
 6. Click **Save**. If the template uses a variable that does not exist, or one it may not use, saving is refused and the message names the variable and its line.
+
+A template for a **Tax Invoice** or a **Credit / Debit Note** must print the GST amounts: `{{ totals.total_tax }}`, or the CGST, SGST and IGST lines. Saving refuses one that does not. So one template cannot be for a Tax Invoice and a Bill of Supply or delivery challan, which never show tax: make a separate one for each.
 
 **Duplicate**, **Export** and **Delete** are on each template in the list. Deleting a default template sends those documents back to the built-in design.
 

@@ -5,7 +5,8 @@ import pytest
 from src.models.company import CompanyProfile
 
 BASE = "/api/document-templates"
-HTML = "<h1>{{ document.title }}</h1>{% for item in items %}<p>{{ item.name }}</p>{% endfor %}"
+LINES = "<h1>{{ document.title }}</h1>{% for item in items %}<p>{{ item.name }}</p>{% endfor %}"
+HTML = LINES + "<p>GST {{ totals.total_tax }}</p>"
 
 
 @pytest.fixture
@@ -96,6 +97,8 @@ def test_export_then_import_round_trip(client, company):
     assert imported.status_code == 201
     assert imported.json()["default_for"] == []  # never takes over a default
     assert client.post(f"{BASE}/import", json={"hello": "world"}).status_code == 400
+    # A template file with a bad field is refused too, not a server error.
+    assert client.post(f"{BASE}/import", json={**data, "custom_fields": {"Bad Key": "1"}}).status_code == 400
 
 
 def test_composition_import_turns_a_tax_invoice_design_into_a_bill_of_supply(client, company, db_session):
@@ -104,7 +107,7 @@ def test_composition_import_turns_a_tax_invoice_design_into_a_bill_of_supply(cli
     db_session.commit()
     data = {
         "format": "simple-invoicing-template", "version": 1, "name": "Shared", "document_types": ["tax_invoice"],
-        "html": "<h1>{{ document.title }}</h1>{{ document.composition_declaration }}" + HTML,
+        "html": "<h1>{{ document.title }}</h1>{{ document.composition_declaration }}" + LINES,
     }
     imported = client.post(f"{BASE}/import", json=data)
     assert imported.status_code == 201 and imported.json()["document_types"] == ["bill_of_supply"]
@@ -122,3 +125,27 @@ def test_a_bill_of_supply_template_must_print_the_title_and_the_declaration(clie
     assert response.json()["detail"]["variable"] == "document.composition_declaration"
     body["html"] = "<h1>{{ document.title }}</h1><p>{{ document.composition_declaration }}</p>"
     assert client.post(f"{BASE}/", json=body).status_code == 201
+
+
+def test_a_tax_invoice_template_without_gst_is_refused_with_what_to_add(client, company):
+    response = client.post(f"{BASE}/", json={"name": "Plain", "document_types": ["tax_invoice"], "html": LINES})
+    assert response.status_code == 422
+    assert "A tax invoice must show the GST amounts. Add {{ totals.total_tax }}" in response.json()["detail"]["message"]
+
+
+def test_both_starters_save_as_they_open(client, company):
+    data = client.get(f"{BASE}/variables").json()
+    for html, types in ((data["starter_tax_html"], ["tax_invoice", "credit_note"]), (data["starter_html"], ["bill_of_supply", "delivery_challan"])):
+        body = {"name": "Starter", "document_types": types, "html": html, "css": data["starter_css"]}
+        assert client.post(f"{BASE}/", json=body).status_code == 201
+
+
+def test_preview_checks_custom_fields_like_saving(client, company):
+    body = {"html": HTML, "document_type": "tax_invoice", "custom_fields": {"note": "x" * 501}}
+    assert client.post(f"{BASE}/preview-html", json=body).status_code == 422
+
+
+def test_a_preview_too_big_to_lay_out_is_refused_with_a_reason(client, company):
+    body = {"html": HTML + '<table><tr><td colspan="50000000">x</td></tr></table>', "document_type": "tax_invoice"}
+    response = client.post(f"{BASE}/preview-pdf", json=body)
+    assert response.status_code == 422 and "too much" in response.json()["detail"]["message"]

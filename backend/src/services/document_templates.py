@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 from jinja2 import nodes
 from jinja2.exceptions import SecurityError, TemplateError, TemplateSyntaxError
@@ -49,6 +50,9 @@ DOCUMENT_TYPES: dict[str, str] = {
 # Document types whose templates may print GST. A Bill of Supply never does, and a
 # delivery challan is not a tax document.
 TAX_DOCUMENT_TYPES = frozenset({"tax_invoice", "quotation", "proforma", "credit_note"})
+# Documents that must show the tax: Rule 46(m) for a tax invoice, Rule 53 for a
+# credit or debit note.
+TAX_REQUIRED_TYPES = {"tax_invoice": "A tax invoice", "credit_note": "A credit or debit note"}
 TEMPLATE_PAPERS = ("a4", "a5", "thermal80", "thermal58")
 
 MAX_HTML_LENGTH = 200_000
@@ -62,7 +66,7 @@ class Variable:
     description: str
     example: str
     tax: bool = False  # GST variable: only for tax document types
-    kind: str = "text"  # text / list / html-safe? (all escaped) / loop
+    kind: str = "text"  # text / flag / list / loop (all escaped)
 
 
 GROUPS = {
@@ -116,6 +120,8 @@ VARIABLES: tuple[Variable, ...] = (
     V("document.due_date", "document", "Due date (invoices), valid until (quotations)", "01 Jan 2027"),
     V("document.place_of_supply", "document", "Place of supply with state name", "Maharashtra (27)"),
     V("document.reverse_charge", "document", "Tax payable on reverse charge: Yes or No", "No", tax=True),
+    V("document.is_interstate", "document", "True when the document carries IGST rather than CGST and SGST", "False", tax=True, kind="flag"),
+    V("document.prices_include_tax", "document", "True when the rates typed on the document include GST", "False", tax=True, kind="flag"),
     V("document.is_bill_of_supply", "document", "True on a composition dealer's bill of supply", "False"),
     V("document.composition_declaration", "document", "The mandatory composition declaration (empty unless a bill of supply)", COMPOSITION_DECLARATION),
     V("document.terms", "document", "Terms and conditions text", "Goods once sold will not be taken back."),
@@ -146,7 +152,8 @@ VARIABLES: tuple[Variable, ...] = (
     V("item.total", "items", "Line total", "₹4,672.50"),
     # Totals
     V("totals.subtotal", "totals", "Sum of line values before the bill discount", "₹33,052.00"),
-    V("totals.discount", "totals", "Bill discount (empty if none)", "₹500.00"),
+    V("totals.discount", "totals", "Bill discount taken before GST (empty if none)", "₹500.00"),
+    V("totals.discount_after_tax", "totals", "Bill discount taken after GST, on older bills (empty if none)", "₹100.00", tax=True),
     V("totals.taxable_value", "totals", "Total taxable value (value of supply on a bill of supply)", "₹32,552.00"),
     V("totals.cgst", "totals", "Total CGST", "₹1,140.00", tax=True),
     V("totals.sgst", "totals", "Total SGST", "₹1,140.00", tax=True),
@@ -393,6 +400,11 @@ def _validate_ast(
     seen: list[str] = []
     uses_tax = False
     attr_nodes = set()
+    # What {{ ... }} prints, as opposed to what an {% if %} only tests.
+    output_nodes = {
+        id(node) for output in ast.find_all(nodes.Output) for node in output.find_all((nodes.Getattr, nodes.Getitem))
+    }
+    printed: set[str] = set()
     for node in ast.find_all((nodes.Getattr, nodes.Getitem)):
         path = _dotted(node)
         if path is None:
@@ -442,6 +454,8 @@ def _validate_ast(
                     line=line,
                 )
         seen.append(path)
+        if id(node) in output_nodes:
+            printed.add(path)
 
     # Bare names: {{ company }} or an undeclared name.
     for node in ast.find_all(nodes.Name):
@@ -455,9 +469,33 @@ def _validate_ast(
             variable=name,
             line=node.lineno,
         )
+    if not composition:
+        _require_tax_amounts(document_types, printed, allow_tax=allow_tax)
     if "bill_of_supply" in document_types:
         _require_bill_of_supply_wording(html, set(seen))
     return ValidationResult(variables=sorted(set(seen)), uses_tax=uses_tax)
+
+
+def _require_tax_amounts(document_types: list[str], printed: set[str], *, allow_tax: bool) -> None:
+    """A tax invoice, credit note or debit note that shows no GST is not a valid one."""
+    needs = next((t for t in document_types if t in TAX_REQUIRED_TYPES), None)
+    if needs is None:
+        return
+    if not allow_tax:
+        other = next(DOCUMENT_TYPES[t] for t in document_types if t not in TAX_DOCUMENT_TYPES)
+        raise TemplateValidationError(
+            f"{TAX_REQUIRED_TYPES[needs]} must show the GST amounts and a {other} cannot, "
+            f"so one template cannot be for both. Make a separate template for the {other}."
+        )
+    if "totals.total_tax" in printed:
+        return
+    if all(f"totals.{tax}" in printed or f"item.{tax}" in printed for tax in ("cgst", "sgst", "igst")):
+        return
+    raise TemplateValidationError(
+        f"{TAX_REQUIRED_TYPES[needs]} must show the GST amounts. "
+        "Add {{ totals.total_tax }} or the CGST, SGST and IGST lines.",
+        variable="totals.total_tax",
+    )
 
 
 def _require_bill_of_supply_wording(html: str, used: set[str]) -> None:
@@ -642,6 +680,36 @@ def _rate(value) -> str:
     return f"{d:f}"
 
 
+def _line_tax(item, interstate: bool):
+    """The line's GST split as the built-in designs print it.
+
+    A credit note line stores only its tax, not the CGST, SGST and IGST.
+    """
+    from src.services.pdf_templates.design_parts import line_tax
+
+    fields = ("gst_rate", "tax_amount", "cgst_amount", "sgst_amount", "igst_amount")
+    return line_tax(SimpleNamespace(**{f: getattr(item, f, None) for f in fields}), interstate)
+
+
+def _line_discount(item, *, tax_inclusive: bool) -> Decimal:
+    """The line's own discount, in the same terms (with or without GST) as its rate."""
+    from src.services.invoice_discounts import item_discount_amount
+    from src.services.pdf_templates.builders import _line_discount_gross
+
+    if not (getattr(item, "discount_type", None) and getattr(item, "discount_value", None)):
+        return Decimal("0")
+    return _line_discount_gross(item) if tax_inclusive else item_discount_amount(item, tax_inclusive=False)
+
+
+def _is_interstate(doc, supply_code: str, company_code: str) -> bool:
+    """IGST rather than CGST and SGST: the document's own tax says so, else the two states."""
+    if (getattr(doc, "igst_amount", None) or 0) > 0:
+        return True
+    if (getattr(doc, "cgst_amount", None) or 0) + (getattr(doc, "sgst_amount", None) or 0) > 0:
+        return False
+    return bool(supply_code and company_code and supply_code != company_code)
+
+
 def build_context(
     doc,
     *,
@@ -654,12 +722,13 @@ def build_context(
     copy_label: str = "",
     custom: dict | None = None,
     against: list[str] | None = None,
+    place_of_supply: str | None = None,
 ) -> dict:
     """The template context for an invoice, quotation, credit note or challan.
 
     ``doc`` is the stored document. Its company and customer snapshot columns are
     used when it has them (invoices, quotations, challans); a credit note has none,
-    so the company profile and ``ledger`` fill in.
+    so the company profile, ``ledger`` and the invoice's ``place_of_supply`` fill in.
     """
     from src.services.pdf_templates.builders import _amount_in_words_indian
 
@@ -706,7 +775,7 @@ def build_context(
     ledger_gst = getattr(doc, "ledger_gst", None) or getattr(ledger, "gst", None) or ""
     l_state, l_code = _state(ledger_gst)
     billing = getattr(doc, "ledger_address", None) or getattr(ledger, "address", None) or ""
-    pos = getattr(doc, "place_of_supply", None)
+    pos = getattr(doc, "place_of_supply", None) or place_of_supply
     customer_ctx = {
         "name": getattr(doc, "ledger_name", None) or getattr(ledger, "name", None) or "",
         "billing_address": billing,
@@ -759,8 +828,12 @@ def build_context(
         "reason": getattr(doc, "reason", None) or "",
         "against": ", ".join(against or []),
     }
+    interstate = _is_interstate(doc, pos or l_code, c_code)
+    tax_inclusive = bool(getattr(doc, "tax_inclusive", False)) and not no_tax
     if tax_visible:
         document_ctx["reverse_charge"] = "No"
+        document_ctx["is_interstate"] = interstate
+        document_ctx["prices_include_tax"] = tax_inclusive
 
     items_ctx = []
     subtotal = Decimal("0")
@@ -768,11 +841,6 @@ def build_context(
         product = products.get(item.product_id)
         taxable = Decimal(str(item.taxable_amount or 0))
         subtotal += taxable + Decimal(str(getattr(item, "bill_discount_amount", None) or 0))
-        disc = ""
-        if getattr(item, "discount_type", None) and getattr(item, "discount_value", None):
-            gross = Decimal(str(item.quantity or 0)) * Decimal(str(item.unit_price or 0))
-            line_disc = gross - taxable - Decimal(str(getattr(item, "bill_discount_amount", None) or 0))
-            disc = _opt_money(line_disc if line_disc > 0 else 0, currency)
         line = {
             "sl_no": idx,
             "name": getattr(product, "name", None) or f"Product #{item.product_id}",
@@ -782,16 +850,17 @@ def build_context(
             "quantity": _qty(item.quantity),
             "unit": getattr(product, "unit", None) or "",
             "rate": _money(item.unit_price, currency),
-            "discount": disc,
+            "discount": _opt_money(_line_discount(item, tax_inclusive=tax_inclusive), currency),
             "taxable_value": _money(taxable, currency),
             "total": _money(item.line_total if not no_tax else taxable, currency),
         }
         if tax_visible:
+            split = _line_tax(item, interstate)
             line.update(
                 gst_rate=_rate(item.gst_rate),
-                cgst=_money(getattr(item, "cgst_amount", None), currency),
-                sgst=_money(getattr(item, "sgst_amount", None), currency),
-                igst=_money(getattr(item, "igst_amount", None), currency),
+                cgst=_money(split.cgst, currency),
+                sgst=_money(split.sgst, currency),
+                igst=_money(split.igst, currency),
             )
         items_ctx.append(line)
 
@@ -812,16 +881,24 @@ def build_context(
         "balance_due": _money(Decimal(str(total or 0)) - paid, currency),
     }
     if tax_visible:
-        tax_total = getattr(doc, "total_tax_amount", None)
-        if tax_total is None:
-            tax_total = sum(
-                Decimal(str(getattr(doc, f, 0) or 0)) for f in ("cgst_amount", "sgst_amount", "igst_amount")
-            )
+        from src.services.invoice_discounts import invoice_discount_amount, takes_discount_before_tax
+        from src.services.pdf_templates.design_parts import bill_tax
+
+        tax = bill_tax(
+            SimpleNamespace(**{
+                f: getattr(doc, f, None) for f in ("cgst_amount", "sgst_amount", "igst_amount", "total_tax_amount")
+            }),
+            interstate,
+        )
+        after_tax = Decimal("0")
+        if getattr(doc, "discount_type", None) and getattr(doc, "discount_value", None) and not takes_discount_before_tax(doc):
+            after_tax = invoice_discount_amount(doc)
         totals_ctx.update(
-            cgst=_money(getattr(doc, "cgst_amount", None), currency),
-            sgst=_money(getattr(doc, "sgst_amount", None), currency),
-            igst=_money(getattr(doc, "igst_amount", None), currency),
-            total_tax=_money(tax_total, currency),
+            cgst=_money(tax.cgst, currency),
+            sgst=_money(tax.sgst, currency),
+            igst=_money(tax.igst, currency),
+            total_tax=_money(tax.cgst + tax.sgst + tax.igst, currency),
+            discount_after_tax=_opt_money(after_tax, currency),
         )
 
     return {
@@ -858,6 +935,8 @@ def sample_context(document_type: str, *, composition: bool, custom: dict | None
         is_bill_of_supply=bos,
         composition_declaration=COMPOSITION_DECLARATION if (bos or composition) else "",
     )
+    if document_type != "credit_note":
+        ctx["document"].update(against="", reason="")
     lines = [
         ("Smartphone X2", "Black, 128 GB", "8517", "2", "Pcs", "₹9,999.00", "₹19,998.00", "18", "₹1,799.82", "₹23,597.64"),
         ("Basmati Rice 5kg", "", "1006", "10", "Bag", "₹450.00", "₹4,500.00", "5", "₹112.50", "₹4,725.00"),
@@ -889,6 +968,7 @@ def sample_context(document_type: str, *, composition: bool, custom: dict | None
     ctx["totals"].update(
         subtotal=rupees(taxable),
         discount="",
+        tcs="",
         taxable_value=rupees(taxable),
         round_off=rupees(round_off) if round_off else "",
         grand_total=rupees(grand),
@@ -897,13 +977,14 @@ def sample_context(document_type: str, *, composition: bool, custom: dict | None
         balance_due=rupees(grand - paid),
     )
     if not no_tax:
+        ctx["document"].update(is_interstate=False, prices_include_tax=False)
         half = round(tax / 2, 2)
-        ctx["totals"].update(cgst=rupees(half), sgst=rupees(half), igst=rupees(0), total_tax=rupees(tax))
+        ctx["totals"].update(cgst=rupees(half), sgst=rupees(half), igst=rupees(0), total_tax=rupees(tax), discount_after_tax="")
     ctx["custom"] = dict(custom or {})
     return ctx
 
 
-STARTER_HTML = """<!-- Simple Invoicing document template. Variables: see the palette. -->
+_STARTER_TOP = """<!-- Simple Invoicing document template. Variables: see the palette. -->
 <div class="head">
   {% if company.logo %}<img class="logo" src="{{ company.logo }}" alt="">{% endif %}
   <div>
@@ -913,7 +994,16 @@ STARTER_HTML = """<!-- Simple Invoicing document template. Variables: see the pa
   </div>
 </div>
 <h2 class="title">{{ document.title }}</h2>
-{% if document.composition_declaration %}<p class="declaration">{{ document.composition_declaration }}</p>{% endif %}
+{% if document.status == "cancelled" %}<p class="cancelled">Cancelled</p>{% endif %}
+"""
+
+_STARTER_SIGN = """<p class="words">{{ totals.amount_in_words }}</p>
+<div class="sign">{% if company.name %}For {{ company.name }}{% endif %}<div class="space"></div>Authorised Signatory</div>
+"""
+
+# For documents that carry no tax: a bill of supply, a delivery challan, and every
+# document of a composition company.
+STARTER_HTML = _STARTER_TOP + """{% if document.composition_declaration %}<p class="declaration">{{ document.composition_declaration }}</p>{% endif %}
 <table class="meta">
   <tr><td>No. <b>{{ document.number }}</b></td><td>Date <b>{{ document.date }}</b></td></tr>
   <tr><td colspan="2">Bill to: <b>{{ customer.name }}</b>{% if customer.gstin %} &middot; GSTIN {{ customer.gstin }}{% endif %}<br>{{ customer.billing_address }}</td></tr>
@@ -928,22 +1018,62 @@ STARTER_HTML = """<!-- Simple Invoicing document template. Variables: see the pa
   </tbody>
 </table>
 <p class="total">Total <b>{{ totals.grand_total }}</b></p>
-<p class="words">{{ totals.amount_in_words }}</p>
-<p class="sign">{{ document.signature_label }}</p>
-"""
+""" + _STARTER_SIGN
+
+# For documents that carry tax. Every row the grand total is made of is printed, so
+# the numbers on the paper add up.
+STARTER_TAX_HTML = _STARTER_TOP + """<table class="meta">
+  <tr><td>No. <b>{{ document.number }}</b></td><td>Date <b>{{ document.date }}</b></td></tr>
+  <tr><td colspan="2">Bill to: <b>{{ customer.name }}</b>{% if customer.gstin %} &middot; GSTIN {{ customer.gstin }}{% endif %}<br>{{ customer.billing_address }}<br>Place of supply: {{ document.place_of_supply }}</td></tr>
+  {% if document.against %}<tr><td colspan="2">Against invoice <b>{{ document.against }}</b>{% if document.reason %} &middot; {{ document.reason }}{% endif %}</td></tr>{% endif %}
+</table>
+<table class="lines">
+  <thead><tr><th>#</th><th>Item</th><th>HSN/SAC</th><th class="r">Qty</th><th class="r">Rate{% if document.prices_include_tax %} (incl. GST){% endif %}</th><th class="r">Taxable</th><th class="r">GST %</th><th class="r">Amount</th></tr></thead>
+  <tbody>
+  {% for item in items %}
+    <tr><td>{{ item.sl_no }}</td><td>{{ item.name }}{% if item.description %}<br><small>{{ item.description }}</small>{% endif %}{% if item.discount %}<br><small>Discount {{ item.discount }}</small>{% endif %}</td>
+    <td>{{ item.hsn_sac }}</td><td class="r">{{ item.quantity }} {{ item.unit }}</td><td class="r">{{ item.rate }}</td><td class="r">{{ item.taxable_value }}</td><td class="r">{{ item.gst_rate }}%</td><td class="r">{{ item.total }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<table class="sums">
+  {% if totals.discount %}
+  <tr><td>Subtotal</td><td class="r">{{ totals.subtotal }}</td></tr>
+  <tr><td>Discount</td><td class="r">- {{ totals.discount }}</td></tr>
+  {% endif %}
+  <tr><td>Taxable value</td><td class="r">{{ totals.taxable_value }}</td></tr>
+  {% if document.is_interstate %}
+  <tr><td>IGST</td><td class="r">{{ totals.igst }}</td></tr>
+  {% else %}
+  <tr><td>CGST</td><td class="r">{{ totals.cgst }}</td></tr>
+  <tr><td>SGST</td><td class="r">{{ totals.sgst }}</td></tr>
+  {% endif %}
+  <tr><td>Total GST</td><td class="r">{{ totals.total_tax }}</td></tr>
+  {% if totals.discount_after_tax %}<tr><td>Discount</td><td class="r">- {{ totals.discount_after_tax }}</td></tr>{% endif %}
+  {% if totals.tcs %}<tr><td>TCS</td><td class="r">{{ totals.tcs }}</td></tr>{% endif %}
+  {% if totals.round_off %}<tr><td>Round off</td><td class="r">{{ totals.round_off }}</td></tr>{% endif %}
+  <tr class="grand"><td>Total</td><td class="r">{{ totals.grand_total }}</td></tr>
+</table>
+""" + _STARTER_SIGN
 
 STARTER_CSS = """body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1f2933; }
 .head { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #0f766e; padding-bottom: 8px; }
 .logo { max-height: 48px; }
 h1 { font-size: 16pt; margin: 0; }
 .title { text-align: center; letter-spacing: 0.1em; text-transform: uppercase; margin: 12px 0 2px; }
+.cancelled { text-align: center; font-weight: bold; text-transform: uppercase; border: 1.5pt solid #1f2933; padding: 4px; }
 .declaration { text-align: center; font-weight: bold; font-size: 9pt; margin: 0 0 8px; }
 table { width: 100%; border-collapse: collapse; }
+.meta { margin-bottom: 8px; }
 .meta td { padding: 4px 0; }
 .lines th, .lines td { border-bottom: 0.5pt solid #cbd2d9; padding: 4px; text-align: left; }
 .lines th { background: #f0f4f8; }
-.r { text-align: right; }
+.r, .lines .r { text-align: right; white-space: nowrap; }
+.sums { width: 45%; margin: 10px 0 0 55%; page-break-inside: avoid; }
+.sums td { padding: 3px 4px; white-space: nowrap; }
+.grand td { border-top: 1pt solid #1f2933; font-size: 13pt; font-weight: bold; }
 .total { text-align: right; font-size: 13pt; margin-top: 10px; }
 .words { text-align: right; font-style: italic; }
-.sign { text-align: right; margin-top: 40px; }
+.sign { text-align: right; margin-top: 24px; page-break-inside: avoid; }
+.space { height: 40px; }
 """

@@ -32,6 +32,7 @@ from src.services.document_templates import (
     GROUPS,
     STARTER_CSS,
     STARTER_HTML,
+    STARTER_TAX_HTML,
     TAX_DOCUMENT_TYPES,
     TemplateValidationError,
     render_template_html,
@@ -148,6 +149,7 @@ def template_variables(
         ],
         css_notes=CSS_NOTES,
         starter_html=STARTER_HTML,
+        starter_tax_html=STARTER_TAX_HTML,
         starter_css=STARTER_CSS,
     )
 
