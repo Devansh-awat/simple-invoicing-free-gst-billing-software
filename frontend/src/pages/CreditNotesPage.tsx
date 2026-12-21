@@ -55,10 +55,13 @@ import type {
 } from '../types/api';
 import formatCurrency, { formatDate, plural } from '../utils/formatting';
 import { roundMoney } from '../utils/invoiceTotals';
-import { backdatedNoteWarning, creditNoteDateChoice as nextCreditNoteDateChoice, shownCreditNoteDate } from '../utils/creditNoteDate';
+import { backdatedNoteWarning, creditNoteDateChoice as nextCreditNoteDateChoice, creditNoteDateError, shownCreditNoteDate } from '../utils/creditNoteDate';
 import { invoicesBeingCredited, lateNoteWarning } from '../utils/creditNoteDeadline';
 import LateNoteWarning from './credit-notes/LateNoteWarning';
 import EditedBillsNotice from './credit-notes/EditedBillsNotice';
+import SupplierNoteFields from './credit-notes/SupplierNoteFields';
+import { indiaToday } from '../utils/invoiceRepeat';
+import { supplierNoteErrors, type SupplierNoteErrors } from '../utils/supplierNoteErrors';
 import {
   editedBillsMarkHolds,
   editedBillsNotice,
@@ -192,6 +195,13 @@ export default function CreditNotesPage() {
   // The note date is required and cannot be in the future (#1089); the form is
   // noValidate, so both are checked on submit and shown under the field.
   const [dateError, setDateError] = useState<string | null>(null);
+  // The same for the number and date on the supplier's own note (#1831).
+  const [supplierErrors, setSupplierErrors] = useState<SupplierNoteErrors>({});
+  // Their date is checked against the ticked bills, so its error goes when a tick changes.
+  const tickedKey = selectedInvoiceIds.join(',');
+  useEffect(() => {
+    setSupplierErrors((current) => (current.date ? { ...current, date: undefined } : current));
+  }, [tickedKey]);
 
   const [loadingBootstrap, setLoadingBootstrap] = useState(true);
   const [invoicePreloading, setInvoicePreloading] = useState(Boolean(queryInvoiceId));
@@ -310,6 +320,7 @@ export default function CreditNotesPage() {
     setLineTouched({});
     setSubmitAttempted(false);
     setDateError(null);
+    setSupplierErrors({});
     setEditedMark(null);
     unpickedLedgerRef.current = '';
   }
@@ -950,6 +961,28 @@ export default function CreditNotesPage() {
       return;
     }
 
+    // The supplier's number and date, and the note's own date above them, come before the lines in the
+    // form. All their errors show at once, and the first one gets the focus (#1831).
+    if (direction === 'inward') {
+      const problems = supplierNoteErrors(
+        { number: supplierNoteNumber, date: supplierNoteDate },
+        allInvoices.filter((invoice) => selectedInvoiceIds.includes(invoice.id)),
+        indiaToday(),
+      );
+      setSupplierErrors(problems);
+      if (problems.number || problems.date) {
+        const noteDateProblem = creditNoteDateError(creditNoteDateChoice, today);
+        setDateError(noteDateProblem);
+        setSubmitAttempted(true);
+        const firstWrong = noteDateProblem ? 'credit-note-date'
+          : problems.number ? 'credit-note-supplier-number' : 'credit-note-supplier-date';
+        const field = document.getElementById(firstWrong);
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus();
+        return;
+      }
+    }
+
     // An invalid line never sends: focus and scroll to the first one (#1089).
     setSubmitAttempted(true);
     const firstInvalid = selectedLineItems.findIndex((line) => lineError(line));
@@ -960,19 +993,11 @@ export default function CreditNotesPage() {
       return;
     }
 
-    if (direction === 'inward' && (!supplierNoteNumber.trim() || !supplierNoteDate)) {
-      setError("Enter the number and date on the supplier's credit note.");
-      return;
-    }
     // The date field's `required` and `max` are documentation now that the
     // form is noValidate, so both are checked here (#1089).
-    if (creditNoteDateChoice === '') {
-      setDateError('Enter a date.');
-      document.getElementById('credit-note-date')?.focus();
-      return;
-    }
-    if (creditNoteDateChoice !== null && creditNoteDateChoice > today) {
-      setDateError("Date can't be in the future.");
+    const noteDateProblem = creditNoteDateError(creditNoteDateChoice, today);
+    if (noteDateProblem) {
+      setDateError(noteDateProblem);
       document.getElementById('credit-note-date')?.focus();
       return;
     }
@@ -1321,6 +1346,7 @@ export default function CreditNotesPage() {
                       resetLineAmounts();
                       setSupplierNoteNumber('');
                       setSupplierNoteDate('');
+                      setSupplierErrors({});
                     }}
                   >
                     <option value="outward">A customer (we give a credit)</option>
@@ -1382,30 +1408,20 @@ export default function CreditNotesPage() {
                     Nothing is filed for this note — the supplier declares it and it reaches
                     you in GSTR-2B. Record their number and date so the two can be matched.
                   </p>
-                  <div className="field-grid">
-                    <label>
-                      <span>Supplier credit note # *</span>
-                      <input
-                        id="credit-note-supplier-number"
-                        className="input"
-                        required
-                        value={supplierNoteNumber}
-                        onChange={(event) => setSupplierNoteNumber(event.target.value)}
-                        placeholder="The number on their credit note"
-                      />
-                    </label>
-                    <label>
-                      <span>Supplier credit note date *</span>
-                      <input
-                        id="credit-note-supplier-date"
-                        className="input"
-                        type="date"
-                        required
-                        value={supplierNoteDate}
-                        onChange={(event) => setSupplierNoteDate(event.target.value)}
-                      />
-                    </label>
-                  </div>
+                  <SupplierNoteFields
+                    number={supplierNoteNumber}
+                    date={supplierNoteDate}
+                    maxDate={indiaToday()}
+                    errors={supplierErrors}
+                    onNumberChange={(value) => {
+                      setSupplierErrors((current) => ({ ...current, number: undefined }));
+                      setSupplierNoteNumber(value);
+                    }}
+                    onDateChange={(value) => {
+                      setSupplierErrors((current) => ({ ...current, date: undefined }));
+                      setSupplierNoteDate(value);
+                    }}
+                  />
                 </>
               ) : null}
 
@@ -1480,6 +1496,11 @@ export default function CreditNotesPage() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                               <div>
                                 <strong>{invoice.invoice_number || `#${invoice.id}`}</strong>
+                                {invoice.supplier_invoice_number ? (
+                                  <p style={{ margin: '4px 0 0', fontWeight: 600, overflowWrap: 'anywhere' }}>
+                                    Supplier's bill {invoice.supplier_invoice_number}
+                                  </p>
+                                ) : null}
                                 <p style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>Date {formatDate(invoice.invoice_date)} • {plural(invoice.items.length, 'item')}</p>
                                 {fullyReturned ? (
                                   <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Nothing left to return.</p>
@@ -1687,6 +1708,7 @@ export default function CreditNotesPage() {
                     setSupplierNoteDate('');
                     // The date returns to today, so its inline error must go too (#1089).
                     setDateError(null);
+                    setSupplierErrors({});
                     setCreditNoteDateChoice(null);
                   }}
                 >

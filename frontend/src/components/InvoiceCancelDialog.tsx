@@ -210,7 +210,9 @@ export default function InvoiceCancelDialog() {
             lines: pendingCancelLines,
             products: pendingCancelProducts,
           }), pendingCancelRepeats)}
+          cancelText="Keep invoice"
           confirmText="Cancel invoice"
+          danger
           confirmDisabled={cancelMutation.isPending}
           error={cancelError?.message}
           actions={errorActions}

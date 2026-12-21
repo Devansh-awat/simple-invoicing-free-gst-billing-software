@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { backdatedNoteWarning, creditNoteDateChoice, shownCreditNoteDate } from './creditNoteDate';
+import { backdatedNoteWarning, creditNoteDateChoice, creditNoteDateError, shownCreditNoteDate } from './creditNoteDate';
 
 describe('creditNoteDateChoice', () => {
   test('a date the user left alone or picked back to today is no choice, so none is sent', () => {
@@ -39,5 +39,14 @@ describe('backdatedNoteWarning', () => {
   test('an earlier year counts, and an empty date has nothing to warn about', () => {
     expect(backdatedNoteWarning('2025-12-31', '2026-01-01')).toContain('December 2025');
     expect(backdatedNoteWarning('', '2026-11-03')).toBeNull();
+  });
+});
+
+describe('creditNoteDateError', () => {
+  test('asks for an emptied date and refuses one after today; today and earlier are fine', () => {
+    expect(creditNoteDateError('', '2026-12-17')).toBe('Enter a date.');
+    expect(creditNoteDateError('2026-12-18', '2026-12-17')).toBe("Date can't be in the future.");
+    expect(creditNoteDateError(null, '2026-12-17')).toBeNull();
+    expect(creditNoteDateError('2026-12-01', '2026-12-17')).toBeNull();
   });
 });

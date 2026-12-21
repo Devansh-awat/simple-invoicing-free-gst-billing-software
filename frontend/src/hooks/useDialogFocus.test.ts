@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isTextFieldElement, nextFocusIndex, pickInitialTarget, shouldInterceptTab } from './useDialogFocus';
 
@@ -196,5 +197,70 @@ describe('shouldInterceptTab', () => {
     expect(shouldInterceptTab(-1, 3, false)).toBe(true);
     expect(shouldInterceptTab(-1, 3, true)).toBe(true);
     expect(shouldInterceptTab(5, 3, false)).toBe(true);
+  });
+});
+
+describe('dialogs on the bill and payment paths use the hook (issue 1198)', () => {
+  const dialogs = [
+    '../components/ShareModal.tsx',
+    '../components/SendEmailModal.tsx',
+    '../pages/invoices/components/LedgerQuickCreateModal.tsx',
+    '../pages/invoices/components/ProductQuickCreateModal.tsx',
+  ];
+
+  for (const file of dialogs) {
+    it(`${file.split('/').pop()} gives its panel to useDialogFocus`, () => {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+      expect(source).toContain('useDialogFocus(panelRef');
+      expect(source).toContain('ref={panelRef} tabIndex={-1}');
+    });
+  }
+
+  it('the two always-mounted dialogs only trap focus while open', () => {
+    const ledger = readFileSync(new URL(dialogs[2], import.meta.url), 'utf8');
+    const product = readFileSync(new URL(dialogs[3], import.meta.url), 'utf8');
+    expect(ledger).toContain('initialFocus: nameInput, active: showLedgerCreateModal');
+    expect(product).toContain('active: showProductCreateModal');
+  });
+});
+
+describe('catalogue dialogs keep keyboard focus inside (issue 1198)', () => {
+  const catalogue = (file: string) =>
+    readFileSync(new URL(`../pages/catalogue/${file}`, import.meta.url), 'utf8');
+
+  const dialogs = [
+    'ProductFormModal.tsx',
+    'StockAdjustModal.tsx',
+    'BulkUpdateModal.tsx',
+    'ImportModal.tsx',
+    'SerialHistoryDrawer.tsx',
+  ];
+
+  for (const file of dialogs) {
+    it(`${file} gives its panel to useDialogFocus`, () => {
+      const source = catalogue(file);
+      expect(source).toContain('useDialogFocus(panelRef');
+      expect(source).toContain('ref={panelRef}');
+      expect(source).toContain('tabIndex={-1}');
+      expect(source).toContain("outline: 'none'");
+    });
+  }
+
+  it('ProductFormModal starts on the stock checkbox only when asked and enabled, otherwise the first field', () => {
+    const source = catalogue('ProductFormModal.tsx');
+    expect(source).toContain(
+      "initialFocus === 'stock' && !form.track_serials ? stockCheckRef : firstFieldRef",
+    );
+    expect(source).not.toContain('firstFieldRef.current?.focus()');
+  });
+
+  it('StockAdjustModal leaves the first field to the hook so touch screens do not open the keyboard', () => {
+    expect(catalogue('StockAdjustModal.tsx')).not.toContain('autoFocus');
+  });
+
+  it('ImportModal starts on the file picker through the hook', () => {
+    const source = catalogue('ImportModal.tsx');
+    expect(source).toContain('useDialogFocus(panelRef, { initialFocus: fileInputRef })');
+    expect(source).not.toContain('fileInputRef.current?.focus()');
   });
 });

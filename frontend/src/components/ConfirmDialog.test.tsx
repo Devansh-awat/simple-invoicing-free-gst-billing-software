@@ -18,6 +18,7 @@ describe('ConfirmDialog', () => {
     expect(html).toContain('data-initial-focus="true"');
     expect(html).toContain('tabindex="-1"');
     // Confirm data-initial-focus is on the Cancel button
+    expect(html).toContain('class="button button--ghost"');
     expect(html).toMatch(/<button[^>]*data-initial-focus="true"[^>]*>Cancel<\/button>/);
   });
 

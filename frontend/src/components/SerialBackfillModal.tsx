@@ -499,7 +499,6 @@ export default function SerialBackfillModal({
       {confirmOpen && available ? (
         <ConfirmDialog
           danger
-          cancelGhost
           title={confirmTitle(writeOff)}
           message={(
             <>

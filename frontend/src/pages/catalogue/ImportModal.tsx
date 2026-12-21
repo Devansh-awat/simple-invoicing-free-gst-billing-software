@@ -10,6 +10,7 @@ import { CircleCheck, FileDown, FileSpreadsheet, TriangleAlert, Upload } from 'l
 import api, { getApiErrorMessage } from '../../api/client';
 import ModalCloseButton from '../../components/ModalCloseButton';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { exportCatalogueCsv } from './exports';
 
 type ImportError = {
@@ -60,6 +61,7 @@ export default function ImportModal({ onClose, onImported }: ImportModalProps) {
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // Closing mid-upload would leave the user with no idea whether the catalogue
   // was rewritten, so the request has to finish first.
@@ -69,10 +71,7 @@ export default function ImportModal({ onClose, onImported }: ImportModalProps) {
   }, [importing, onClose]);
 
   useEscapeClose(requestClose);
-
-  useEffect(() => {
-    fileInputRef.current?.focus();
-  }, []);
+  useDialogFocus(panelRef, { initialFocus: fileInputRef });
 
   useEffect(() => {
     // The controls the user was on are replaced by the summary; without this
@@ -157,7 +156,7 @@ export default function ImportModal({ onClose, onImported }: ImportModalProps) {
         if (e.target === e.currentTarget) requestClose();
       }}
     >
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panelRef} tabIndex={-1} className="modal-panel" onClick={(e) => e.stopPropagation()} style={{ outline: 'none' }}>
         <div className="panel__header">
           <h2 id={TITLE_ID} className="nav-panel__title">Import catalogue from CSV</h2>
           <ModalCloseButton onClick={requestClose} label="Close CSV import" />

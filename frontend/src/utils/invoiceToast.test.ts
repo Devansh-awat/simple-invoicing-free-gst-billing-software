@@ -105,18 +105,18 @@ describe('invoiceCancelConfirmMessage', () => {
   it('sales: says stock will be put back only for tracked lines', () => {
     const base = { number: 'INV-1', voucherType: 'sales' as const, products };
     expect(invoiceCancelConfirmMessage({ ...base, lines: all }))
-      .toBe('Cancel invoice INV-1? Stock will be put back for 2 items. You can still see it when you show cancelled invoices.');
+      .toBe('Cancel invoice INV-1? Stock will be put back for 2 items. You can restore it later from Show cancelled.');
     expect(invoiceCancelConfirmMessage({ ...base, lines: some }))
-      .toBe('Cancel invoice INV-1? Stock will be put back for 1 of 2 items. You can still see it when you show cancelled invoices.');
+      .toBe('Cancel invoice INV-1? Stock will be put back for 1 of 2 items. You can restore it later from Show cancelled.');
     expect(invoiceCancelConfirmMessage({ ...base, lines: none }))
-      .toBe('Cancel invoice INV-1? You can still see it when you show cancelled invoices.');
+      .toBe('Cancel invoice INV-1? You can restore it later from Show cancelled.');
   });
   it('purchase: taken out', () => {
     expect(invoiceCancelConfirmMessage({ number: 'PUR-1', voucherType: 'purchase', lines: [line(1)], products }))
-      .toBe('Cancel invoice PUR-1? Stock will be taken out for 1 item. You can still see it when you show cancelled invoices.');
+      .toBe('Cancel invoice PUR-1? Stock will be taken out for 1 item. You can restore it later from Show cancelled.');
   });
   it('no stock sentence when the voucher type, lines or products are unknown', () => {
-    const tail = 'You can still see it when you show cancelled invoices.';
+    const tail = 'You can restore it later from Show cancelled.';
     expect(invoiceCancelConfirmMessage({ number: 'INV-1', voucherType: null, lines: all, products })).toBe(`Cancel invoice INV-1? ${tail}`);
     expect(invoiceCancelConfirmMessage({ number: 'INV-1', voucherType: 'sales', lines: null, products })).toBe(`Cancel invoice INV-1? ${tail}`);
     expect(invoiceCancelConfirmMessage({ number: null, voucherType: 'sales', lines: all, products: null })).toBe(`Cancel this invoice? ${tail}`);

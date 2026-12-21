@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   PENDING_CHECK_EMAIL_KEY,
   PENDING_CHECK_EMAIL_MAX_AGE_MS,
@@ -58,6 +58,22 @@ describe('pending check-email state', () => {
     const storage = memoryStorage();
     savePendingCheckEmail('a@gmail.com', 1000, storage);
     expect(loadPendingCheckEmail(1000 + PENDING_CHECK_EMAIL_MAX_AGE_MS, storage)).toBeNull();
+  });
+
+  it('keeps the pending screen in localStorage by default, so a new tab sees it', () => {
+    const local = memoryStorage();
+    const session = memoryStorage();
+    vi.stubGlobal('window', { localStorage: local, sessionStorage: session });
+    try {
+      savePendingCheckEmail('a@gmail.com', 1000);
+      expect(local.getItem(PENDING_CHECK_EMAIL_KEY)).toBeTruthy();
+      expect(session.getItem(PENDING_CHECK_EMAIL_KEY)).toBeNull();
+      expect(loadPendingCheckEmail(2000)).toBe('a@gmail.com');
+      clearPendingCheckEmail();
+      expect(loadPendingCheckEmail(2000)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ignores missing, broken or malformed state and blocked storage', () => {

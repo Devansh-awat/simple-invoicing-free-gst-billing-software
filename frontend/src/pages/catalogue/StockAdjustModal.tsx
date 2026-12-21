@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, PackageX } from 'lucide-react';
 import api, { getApiErrorMessage } from '../../api/client';
 import ModalCloseButton from '../../components/ModalCloseButton';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import SerialChips from '../invoices/components/SerialChips';
 import type { InventoryAdjust } from '../../types/api';
 import { formatQuantity, isLowStock } from './types';
@@ -48,6 +49,7 @@ export default function StockAdjustModal({ row, onCancel, onAdjusted }: StockAdj
   const [serials, setSerials] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   // Dismissing mid-flight would discard the outcome of a request that is still
   // going to land, so Escape and the overlay only close while idle.
@@ -56,6 +58,7 @@ export default function StockAdjustModal({ row, onCancel, onAdjusted }: StockAdj
   }, [submitting, onCancel]);
 
   useEscapeClose(dismiss);
+  useDialogFocus(panelRef);
 
   const trimmedDelta = deltaInput.trim();
   const parsedDelta = Number(trimmedDelta);
@@ -172,7 +175,13 @@ export default function StockAdjustModal({ row, onCancel, onAdjusted }: StockAdj
       aria-labelledby={TITLE_ID}
       onClick={dismiss}
     >
-      <div className="modal-panel modal-panel--stock-adjust" onClick={(event) => event.stopPropagation()}>
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="modal-panel modal-panel--stock-adjust"
+        onClick={(event) => event.stopPropagation()}
+        style={{ outline: 'none' }}
+      >
         <div className="panel__header">
           <h2 id={TITLE_ID} className="nav-panel__title">Adjust stock</h2>
           <ModalCloseButton onClick={dismiss} label="Close stock adjustment" disabled={submitting} />
@@ -225,7 +234,6 @@ export default function StockAdjustModal({ row, onCancel, onAdjusted }: StockAdj
                 type="number"
                 inputMode="decimal"
                 step={row.allow_decimal ? '0.001' : '1'}
-                autoFocus
                 placeholder={row.allow_decimal ? 'e.g. -2.5' : 'e.g. -3'}
                 value={deltaInput}
                 onChange={(event) => handleDeltaChange(event.target.value)}

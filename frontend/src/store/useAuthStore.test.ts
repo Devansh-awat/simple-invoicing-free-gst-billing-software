@@ -6,6 +6,7 @@ import { identifyUser } from '../lib/analytics';
 import { exchangeOAuthCode, verifyEmail } from '../api/auth';
 import { verifiedSession } from '../utils/verifyEmailForm';
 import { useAuthStore } from './useAuthStore';
+import { PENDING_CHECK_EMAIL_KEY } from '../utils/checkEmail';
 
 vi.mock('../lib/analytics', () => ({
   identifyUser: vi.fn(), resetAnalyticsUser: vi.fn(), getSessionId: () => null,
@@ -206,6 +207,12 @@ describe('auth store and the native bridge', () => {
     useAuthStore.getState().logout();
     expect(store.token).toBeUndefined();
     expect(store.si_signed_in_before).toBe('1');
+  });
+
+  it('setSession clears a pending Check your email screen (#1844)', async () => {
+    store[PENDING_CHECK_EMAIL_KEY] = JSON.stringify({ email: 'a@example.com', sentAt: Date.now() });
+    await useAuthStore.getState().setSession({ access_token: 'a6', refresh_token: 'r6', token_type: 'bearer' });
+    expect(store[PENDING_CHECK_EMAIL_KEY]).toBeUndefined();
   });
 
   it('keeps the account name from /auth/me for the first-run Business name, and drops it on logout', async () => {

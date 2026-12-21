@@ -6,10 +6,10 @@ import CheckEmailNotice from './CheckEmailNotice';
 const IG =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A; wv) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 Instagram 358.0.0.47.97 Android';
 
-function render(email: string, userAgent = '') {
+function render(email: string, userAgent = '', next?: string) {
   return renderToStaticMarkup(
     <MemoryRouter>
-      <CheckEmailNotice email={email} onChangeAddress={vi.fn()} onResend={vi.fn()} toasts={null} userAgent={userAgent} />
+      <CheckEmailNotice email={email} onChangeAddress={vi.fn()} onResend={vi.fn()} toasts={null} next={next} userAgent={userAgent} />
     </MemoryRouter>,
   ).replace(/<!-- -->/g, '');
 }
@@ -33,10 +33,11 @@ describe('CheckEmailNotice', () => {
       '<strong>Confirm and choose a password</strong>',
       'Choose a password. You’re in.',
       'Open Gmail',
+      'Got “You already have an account” instead?',
+      'This address already has an account. Sign in with your password, or with Google if you used it before.',
+      '>Sign in<',
       'Not in your inbox? Look in Spam or Promotions. The link works for 24 hours.',
       'Send the email again',
-      'Already confirmed, or signed up with Google before?',
-      '>Sign in<',
     ].map((t) => html.indexOf(t));
     expect(order.every((n) => n >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -65,12 +66,35 @@ describe('CheckEmailNotice', () => {
     }
   });
 
-  it('has a quiet Sign in link to /login and no old buttons', () => {
+  it('points people who already have an account to Sign in, under the steps when there is no mail button', () => {
     const html = render('a@example.com');
+    expect(html).toContain('marketplace-note marketplace-note--emphasis in-app-notice');
+    expect(html).toContain(
+      '<strong class="in-app-notice__title">Got “You already have an account” instead?</strong>',
+    );
+    expect(html).toContain(
+      'This address already has an account. Sign in with your password, or with Google if you used it before.',
+    );
+    expect(html).toContain('class="button button--ghost in-app-notice__copy"');
     expect(html).toContain('href="/login"');
+    // The address travels in router state, never in the URL.
+    expect(html).not.toContain('a%40example.com');
+    expect(html).not.toContain('Already confirmed, or signed up with Google before?');
+    const order = [
+      'Choose a password. You’re in.',
+      'Got “You already have an account” instead?',
+      'Not in your inbox?',
+    ].map((t) => html.indexOf(t));
+    expect(order.every((n) => n >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(html).not.toContain('Go to sign in');
     expect(html).not.toContain('Forgot your password?');
     expect(html).not.toContain('forgot-password');
     expect(html).not.toContain('Resend verification email');
+  });
+
+  it('keeps next on the Sign in link', () => {
+    const html = render('a@gmail.com', '', '/invoices');
+    expect(html).toContain('href="/login?next=%2Finvoices"');
   });
 });

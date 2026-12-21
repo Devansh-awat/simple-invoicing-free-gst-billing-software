@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import api, { getApiErrorMessage } from '../../../api/client';
 import type { LedgerCreate } from '../../../types/api';
 import { useEscapeClose } from '../../../hooks/useEscapeClose';
+import { useDialogFocus } from '../../../hooks/useDialogFocus';
 import { invoiceQueryKeys } from '../../../features/invoices/queryKeys';
 import { useInvoiceComposerStore } from '../../../store/useInvoiceComposerStore';
 import { counterpartyFor, type Counterparty } from '../counterparty';
@@ -111,6 +112,9 @@ export default function LedgerQuickCreateModal({ voucherType = 'sales' }: { vouc
     }
   });
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef, { initialFocus: nameInput, active: showLedgerCreateModal });
+
   /* "Create customer" in the Customer box opens the sheet with the typed name
      filled in and the cursor after it, so typing carries on. */
   useEffect(() => {
@@ -209,7 +213,7 @@ export default function LedgerQuickCreateModal({ voucherType = 'sales' }: { vouc
 
   return (
     <div className="modal-overlay ledger-quick-create" role="dialog" aria-modal="true" aria-labelledby="ledger-modal-title">
-      <div className="modal-panel ledger-quick-create__panel">
+      <div ref={panelRef} tabIndex={-1} className="modal-panel ledger-quick-create__panel" style={{ outline: 'none' }}>
         <div className="panel__header">
           <div>
             <h2 id="ledger-modal-title" className="nav-panel__title">Add {counterparty.noun}</h2>

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Check, Copy, MessageCircle, Trash2 } from 'lucide-react';
 import ModalCloseButton from './ModalCloseButton';
 import ConfirmDialog from './ConfirmDialog';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { getApiErrorMessage } from '../api/client';
 import { ensureShareLink, revokeShareLink } from '../features/share/api';
 import { describeViews } from '../features/share/describe';
@@ -100,6 +101,9 @@ export default function ShareModal({
     if (!confirmingRevoke) onClose();
   }, [confirmingRevoke, onClose]));
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef);
+
   const linkQuery = useQuery({
     queryKey,
     queryFn: () => ensureShareLink({ resourceType, resourceId, fromDate, toDate, status }),
@@ -160,7 +164,7 @@ export default function ShareModal({
 
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panelRef} tabIndex={-1} className="modal-panel" onClick={(e) => e.stopPropagation()} style={{ outline: 'none' }}>
         <div className="panel__header">
           <div>
             <p className="eyebrow">Share a public link</p>

@@ -5,6 +5,7 @@ import { identifyUser, resetAnalyticsUser } from '../lib/analytics';
 import { postToNative } from '../lib/nativeBridge';
 import { forgetPageCompanyId, settlePageCompanyId } from '../lib/pageCompany';
 import { markSignedInBefore } from '../utils/nextPath';
+import { clearPendingCheckEmail } from '../utils/checkEmail';
 import { queryClient } from '../lib/queryClient';
 import type { AuthToken, UserProfile } from '../types/api';
 
@@ -117,6 +118,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     localStorage.setItem('token', tokens.access_token);
     localStorage.setItem('refresh_token', tokens.refresh_token);
     markSignedInBefore();
+    // Signed in on this browser, so a later visit to /register should not
+    // bring back the "Check your email" screen (#1844).
+    clearPendingCheckEmail();
     postToNative({ type: 'tokens', accessToken: tokens.access_token, refreshToken: tokens.refresh_token });
     const identifiedEmail = decodeEmailFromToken(tokens.access_token);
     set({
