@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   allowsTaxVariables,
   blankTemplate,
@@ -8,8 +8,10 @@ import {
   insertAt,
   paletteGroups,
   parseImportFile,
+  pressProblem,
   previewFit,
   problemText,
+  revealProblem,
   selectableTypes,
   snippetFor,
   starterFor,
@@ -180,5 +182,28 @@ describe('previewFit', () => {
     expect(previewFit(900, 'a4')).toBeNull();
     expect(previewFit(316, 'thermal80')).toBeNull();
     expect(previewFit(0, 'a4')).toBeNull();
+  });
+});
+
+describe('a refused press', () => {
+  const input = { name: 'Letterhead', html: '<p>x</p>', document_types: ['tax_invoice'] as TemplateDocumentType[] };
+
+  it('says what is missing before asking the server', () => {
+    expect(pressProblem('save', input, null)).toBeNull();
+    expect(pressProblem('save', { ...input, name: ' ' }, null)).toBe('Give the template a name.');
+    expect(pressProblem('check', { ...input, name: '' }, null)).toBeNull();
+    for (const kind of ['save', 'check', 'pdf'] as const) {
+      expect(pressProblem(kind, { ...input, document_types: [] }, null)).toBe('Tick at least one document type under “Used for”.');
+      expect(pressProblem(kind, { ...input, html: ' ' }, null)).toBe('The HTML box is empty.');
+      expect(pressProblem(kind, input, 'Custom field "a" is listed twice.')).toBe('Custom field "a" is listed twice.');
+    }
+  });
+
+  it('focuses the message without a jump, then brings it to the middle of the screen', () => {
+    const element = { focus: vi.fn(), scrollIntoView: vi.fn() };
+    revealProblem(element);
+    expect(element.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(element.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    expect(() => revealProblem(null)).not.toThrow();
   });
 });

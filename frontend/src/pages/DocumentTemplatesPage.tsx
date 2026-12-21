@@ -37,7 +37,9 @@ import {
   snippetFor,
   problemFromBody,
   isTemplateDirty,
+  pressProblem,
   previewFit,
+  revealProblem,
   starterFor,
   toggle,
   type CustomRow,
@@ -264,6 +266,10 @@ function TemplateEditor({
   const [input, setInput] = useState<TemplateInput>(initial.input);
   const [rows, setRows] = useState<CustomRow[]>(() => customRows(initial.input.custom_fields));
   const [problem, setProblem] = useState<TemplateProblem | null>(null);
+  // Counts the presses of Save, Check or Preview PDF that were refused, so the same problem is shown again.
+  const [refusals, setRefusals] = useState(0);
+  const presses = useRef(0);
+  const problemRef = useRef<HTMLParagraphElement>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<'save' | 'pdf' | 'check' | null>(null);
   const [filter, setFilter] = useState('');
@@ -295,6 +301,30 @@ function TemplateEditor({
     return () => observer.disconnect();
   }, []);
 
+  // Only for a press. The check that runs while typing never moves the page or the focus.
+  useEffect(() => {
+    if (refusals > 0) revealProblem(problemRef.current);
+  }, [refusals]);
+
+  function refuse(found: TemplateProblem) {
+    setMessage('');
+    setProblem(found);
+    setRefusals((n) => n + 1);
+  }
+
+  /** Starts a press, or refuses it for something the page can already see. */
+  function startPress(kind: 'save' | 'pdf' | 'check'): boolean {
+    presses.current += 1;
+    const text = pressProblem(kind, input, custom.error);
+    if (text) {
+      refuse({ message: text, variable: null, line: null });
+      return false;
+    }
+    setMessage('');
+    setBusy(kind);
+    return true;
+  }
+
   function back() {
     if (dirty) setLeaving(true);
     else onClose(null);
@@ -320,12 +350,14 @@ function TemplateEditor({
   // Quick preview: the server renders the sample document to HTML; the iframe is fully sandboxed.
   useEffect(() => {
     if (!input.html.trim() || input.document_types.length === 0 || custom.error) return;
+    const before = presses.current;
     const handle = window.setTimeout(async () => {
+      // A press since then has the newer answer; don't replace its message.
       try {
         setPreviewDoc(await previewHtml(body()));
-        setProblem(null);
+        if (presses.current === before) setProblem(null);
       } catch (err) {
-        setProblem(problemFrom(err) ?? { message: getApiErrorMessage(err, 'Preview failed'), variable: null, line: null });
+        if (presses.current === before) setProblem(problemFrom(err) ?? { message: getApiErrorMessage(err, 'Preview failed'), variable: null, line: null });
       }
     }, 500);
     return () => window.clearTimeout(handle);
@@ -347,50 +379,46 @@ function TemplateEditor({
   }
 
   async function check() {
-    setBusy('check');
-    setMessage('');
+    if (!startPress('check')) return;
     try {
       const result = await validateTemplate(body());
       if (result.ok) {
         setProblem(null);
         setMessage(`Looks good: ${result.variables.length} variables used${result.uses_tax_variables ? ', including GST' : ''}.`);
       } else {
-        setProblem({ message: result.message ?? 'The template has a problem.', variable: result.variable, line: result.line });
+        refuse({ message: result.message ?? 'The template has a problem.', variable: result.variable, line: result.line });
       }
     } catch (err) {
-      setProblem(problemFrom(err) ?? { message: getApiErrorMessage(err, 'Could not check the template'), variable: null, line: null });
+      refuse(problemFrom(err) ?? { message: getApiErrorMessage(err, 'Could not check the template'), variable: null, line: null });
     } finally {
       setBusy(null);
     }
   }
 
   async function openPdf() {
-    setBusy('pdf');
+    if (!startPress('pdf')) return;
     try {
       const blob = await previewPdf(body());
+      setProblem(null);
       const url = window.URL.createObjectURL(blob);
       window.open(url, '_blank', 'noopener');
       window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
     } catch (err) {
       const text = await getBlobErrorMessage(err, 'The PDF preview failed');
-      setProblem({ message: text, variable: null, line: null });
+      refuse({ message: text, variable: null, line: null });
     } finally {
       setBusy(null);
     }
   }
 
   async function save() {
-    if (custom.error) {
-      setProblem({ message: custom.error, variable: null, line: null });
-      return;
-    }
-    setBusy('save');
+    if (!startPress('save')) return;
     try {
       const payload = { ...input, custom_fields: custom.fields, default_for: cleanDefaults(input.document_types, input.default_for) };
       const saved = initial.id == null ? await createTemplate(payload) : await updateTemplate(initial.id, payload);
       onClose(saved.name);
     } catch (err) {
-      setProblem(problemFrom(err) ?? { message: getApiErrorMessage(err, 'Could not save the template'), variable: null, line: null });
+      refuse(problemFrom(err) ?? { message: getApiErrorMessage(err, 'Could not save the template'), variable: null, line: null });
     } finally {
       setBusy(null);
     }
@@ -411,7 +439,7 @@ function TemplateEditor({
           <button type="button" className="button button--secondary button--small" onClick={() => void openPdf()} disabled={busy !== null}>
             {busy === 'pdf' ? 'Rendering…' : 'Preview PDF'}
           </button>
-          <button type="button" className="button button--primary button--small" onClick={() => void save()} disabled={busy !== null || input.document_types.length === 0}>
+          <button type="button" className="button button--primary button--small" onClick={() => void save()} disabled={busy !== null}>
             {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -461,7 +489,7 @@ function TemplateEditor({
                           {meta.document_types[type]}
                         </label>
                         {on ? (
-                          <label className="field-hint" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                          <label className="field-hint" style={{ display: 'flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }}>
                             <input
                               type="checkbox"
                               checked={input.default_for.includes(type)}
@@ -497,7 +525,7 @@ function TemplateEditor({
               onChange={(e) => set({ html: e.target.value })}
             />
             {problem ? (
-              <p id="tpl-html-problem" className="tpl-error" role="alert">
+              <p id="tpl-html-problem" ref={problemRef} tabIndex={-1} className="tpl-error" role="alert">
                 {problemText(problem)}
                 {problem.variable ? <> · <code>{problem.variable}</code></> : null}
               </p>

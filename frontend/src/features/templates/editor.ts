@@ -247,3 +247,21 @@ export function parseImportFile(fileName: string, text: string): { file: Templat
 
 /** The iframe preview document: the server already returns a full page; keep it inert. */
 export const PREVIEW_SANDBOX = '';
+
+/** What stops Save, Check or Preview PDF before the server is asked, or null. */
+export function pressProblem(
+  kind: 'save' | 'pdf' | 'check',
+  input: Pick<TemplateInput, 'name' | 'html' | 'document_types'>,
+  customError: string | null,
+): string | null {
+  if (kind === 'save' && !input.name.trim()) return 'Give the template a name.';
+  if (input.document_types.length === 0) return 'Tick at least one document type under “Used for”.';
+  if (!input.html.trim()) return 'The HTML box is empty.';
+  return customError;
+}
+
+/** Brings a problem to the middle of the screen and moves the focus to it. */
+export function revealProblem(element: Pick<HTMLElement, 'focus' | 'scrollIntoView'> | null) {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block: 'center' });
+}
