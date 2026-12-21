@@ -288,7 +288,7 @@ def test_tax_ledger_shows_no_input_credit_for_a_composition_company(client, book
 # --- CMP-08 / GSTR-4 ----------------------------------------------------------
 
 def test_cmp08_across_a_quarter_with_credit_notes_exempt_supplies_and_earlier_tax_invoices(client, db_session, books):
-    before = _invoice(client, books.buyer, [(books.at18, 1, 500)], when="2026-04-05")  # regular, before opting in
+    before = _invoice(client, books.buyer, [(books.at18, 1, 500)], when="2026-04-05")  # regular, before the switch
     _ok(_set_scheme(client))  # trader: 1% on taxable turnover
     a = _invoice(client, books.buyer, [(books.at18, 10, 100)], when="2026-04-20")  # 1000
     _invoice(client, books.walk_in, [(books.at0, 20, 50)], when="2026-05-02")  # 1000 exempt
@@ -323,6 +323,21 @@ def test_cmp08_across_a_quarter_with_credit_notes_exempt_supplies_and_earlier_ta
     # Taxing exempt supplies too, if the user says so.
     all_in = _ok(client.get(CMP08, params={**Q1, "exempt_in_tax_base": True}))
     assert all_in["tax_base_value"] == 2100 and all_in["tax_exact"] == 21 and all_in["tax"] == 22
+
+
+def test_a_back_dated_switch_lists_the_tax_invoices_it_leaves_out(client, books):
+    earlier = _invoice(client, books.buyer, [(books.at18, 1, 500)], when="2026-04-20")
+    inside = _invoice(client, books.buyer, [(books.at18, 1, 700)], when="2026-05-03")
+    _ok(_set_scheme(client, since="2026-05-01"))
+    _invoice(client, books.buyer, [(books.at18, 1, 1000)], when="2026-05-20")
+    s = _ok(client.get(CMP08, params=Q1))
+    assert s["outward_value"] == 1000
+    finding = next(f for f in s["findings"] if f["code"] == "regular_tax_invoices")
+    assert finding["documents"] == [inside["invoice_number"]]
+    assert "dated on or after 01-05-2026" in finding["message"]
+    exported = client.get(f"{CMP08}/export-csv", params=Q1).content.decode("utf-8-sig")
+    assert "dated on or after 01-05-2026" in exported and inside["invoice_number"] in exported
+    assert earlier["invoice_number"] not in finding["documents"]
 
 
 def test_cmp08_flags_an_inter_state_bill(client, books):

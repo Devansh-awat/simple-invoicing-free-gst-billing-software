@@ -16,8 +16,8 @@ dealer pays CGST and SGST in halves; integrated tax and cess stay 0 on outward r
 The numbers come from the same books and the same date rules the GSTR-1 and GSTR-3B
 services use: active documents, ``invoice_date`` / ``credit_note_date`` inside the
 quarter, scoped to the company. Only bills of supply count as composition turnover. A
-regular tax invoice in the quarter (issued before the company opted in) belongs to
-GSTR-1/3B, so it is reported as a warning and left out.
+regular tax invoice dated on or after the joining date (the date was set back after it
+was issued) is left out and listed in a warning, because it charged GST.
 
 Anything the books cannot settle, reverse-charge inward supplies above all, is
 returned as ``tracked=False`` with a reason. It is never a silent 0.
@@ -271,9 +271,10 @@ def build_cmp08(
             Finding(
                 "regular_tax_invoices",
                 "warning",
-                "These sales are regular tax invoices (issued before the company switched to the "
-                "composition scheme). They are not composition turnover and are left out here: "
-                "report them in GSTR-1 and GSTR-3B for the period before you opted in.",
+                f"These tax invoices charged GST, but they are dated on or after {period_from:%d-%m-%Y}, "
+                "when you were already in the composition scheme. They are not counted here, so your "
+                "turnover and tax may be too low. Check the date you joined in Settings > Company > GST "
+                "registration. If it is right, ask your accountant how to correct these bills.",
                 [doc.number for doc in tax_invoices],
             )
         )

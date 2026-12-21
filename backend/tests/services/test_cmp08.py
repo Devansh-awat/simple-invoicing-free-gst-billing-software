@@ -185,6 +185,15 @@ def test_interest_is_rounded_once_and_equal_for_both_heads(sales_value, today, h
     assert s.interest_estimate == D(head) * 2
 
 
+def test_tax_invoices_dated_inside_the_scheme_are_listed_as_not_counted():
+    s = run([bill(1, (1000, 18), bos=False), bill(2, (400, 18))], since=date(2026, 5, 1))
+    finding = next(f for f in s.findings if f.code == "regular_tax_invoices")
+    assert finding.documents == ["B-1"] and s.outward_value == D("400.00")
+    assert "dated on or after 01-05-2026" in finding.message and "not counted" in finding.message
+    # They are not from before the company joined, so GSTR-1/3B "before you opted in" is wrong for them.
+    assert "GSTR" not in finding.message
+
+
 def test_a_quarter_before_joining_the_scheme_has_nothing_to_file():
     s = run([bill(1, (1000, 5))], since=date(2026, 7, 15))
     assert s.before_scheme and s.rows == [] and s.tax == 0 and not s.overdue

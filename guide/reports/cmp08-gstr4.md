@@ -51,7 +51,7 @@ The page applies the default for your category and explains it in row 1's note. 
 
 The page never shows a silent zero for something it cannot work out. It lists what needs your attention:
 
-- **Tax invoices in the quarter:** sales made before you switched to the scheme. They are left out of the composition figures.
+- **Tax invoices dated after you joined:** bills that charged GST although they are dated on or after your **Composition scheme from** date, for example because you entered an earlier date later on. They are listed and left out of the figures. Check the date first; if it is right, ask your accountant how to correct the bills.
 - **Bills of Supply to another state,** or in a foreign currency: a composition dealer may not make these, so check them.
 - **Credit notes** against tax invoices, or with no source bill.
 - **Reverse charge** inward supplies: not recorded (row 2).
