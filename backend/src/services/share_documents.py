@@ -42,8 +42,8 @@ from src.models.payment import Payment, PaymentInvoiceAllocation
 from src.models.product import Product
 from src.models.quotation import DOCUMENT_PROFORMA, STATUS_CANCELLED, STATUS_CONVERTED, STATUS_DECLINED, Quotation
 from src.models.share_link import ShareLink
-from src.services.document_template_store import render_custom
 from src.services.composition import is_composition
+from src.services.document_template_store import document_pdf, render_custom
 from src.services.gst_tax_service import india_today
 from src.services.invoice_payments import InvoicePaymentSummary, build_invoice_payment_summaries, payment_allocated_total
 from src.services.pdf_paper import Paper, ReportPaper, is_thermal, render_pdf, resolve_paper
@@ -485,6 +485,7 @@ def build_invoice_html(
     *,
     share_url: str | None = None,
     paper: Paper = "a4",
+    use_template: bool = True,
 ) -> str | list[str]:
     """The invoice document, identical for the owner and the customer.
 
@@ -515,7 +516,7 @@ def build_invoice_html(
 
     settlement = purchase_settlement(db, invoice)
 
-    if invoice.voucher_type == "sales":
+    if use_template and invoice.voucher_type == "sales":
         # A company template, when one is the default for this document and paper.
         custom = render_custom(
             db,
@@ -579,10 +580,13 @@ def render_invoice_pdf(
     share_url: str | None = None,
     paper: Paper = "a4",
 ) -> BytesIO:
-    return _to_pdf(
-        build_invoice_html(db, company_id, invoice_id, copies=copies, share_url=share_url, paper=paper),
+    return BytesIO(document_pdf(
+        lambda use_template: build_invoice_html(
+            db, company_id, invoice_id, copies=copies, share_url=share_url, paper=paper, use_template=use_template
+        ),
         paper,
-    )
+        render_pdf,
+    ))
 
 
 def build_statement_html(
@@ -672,7 +676,9 @@ def render_receipt_pdf(db: Session, company_id: int, payment_id: int, *, paper: 
     return _to_pdf(build_receipt_html(db, company_id, payment_id, paper=paper), paper)
 
 
-def build_credit_note_html(db: Session, company_id: int, credit_note_id: int, *, paper: Paper = "a4") -> str | list[str]:
+def build_credit_note_html(
+    db: Session, company_id: int, credit_note_id: int, *, paper: Paper = "a4", use_template: bool = True
+) -> str | list[str]:
     credit_note = get_credit_note(db, company_id, credit_note_id)
     if credit_note is None:
         raise HTTPException(status_code=404, detail="Credit note not found")
@@ -688,7 +694,7 @@ def build_credit_note_html(db: Session, company_id: int, credit_note_id: int, *,
 
     company = _company(db, company_id)
     serials = credit_note_line_serials(db, credit_note)
-    custom = render_custom(
+    custom = None if not use_template else render_custom(
         db,
         company,
         "credit_note",
@@ -718,10 +724,16 @@ def build_credit_note_html(db: Session, company_id: int, credit_note_id: int, *,
 
 
 def render_credit_note_pdf(db: Session, company_id: int, credit_note_id: int, *, paper: Paper = "a4") -> BytesIO:
-    return _to_pdf(build_credit_note_html(db, company_id, credit_note_id, paper=paper), paper)
+    return BytesIO(document_pdf(
+        lambda use_template: build_credit_note_html(db, company_id, credit_note_id, paper=paper, use_template=use_template),
+        paper,
+        render_pdf,
+    ))
 
 
-def build_quotation_html(db: Session, company_id: int, quotation_id: int, *, paper: Paper = "a4") -> str | list[str]:
+def build_quotation_html(
+    db: Session, company_id: int, quotation_id: int, *, paper: Paper = "a4", use_template: bool = True
+) -> str | list[str]:
     quotation = get_quotation(db, company_id, quotation_id)
     if quotation is None:
         raise HTTPException(status_code=404, detail="Quotation not found")
@@ -734,7 +746,7 @@ def build_quotation_html(db: Session, company_id: int, quotation_id: int, *, pap
     # Bank details print on a proforma only, and no UPI or pay QR on either. The
     # template takes neither, so there is nothing here to get wrong.
     accounts = invoice_bank_accounts(db, company_id) if quotation.document_type == DOCUMENT_PROFORMA else []
-    custom = render_custom(
+    custom = None if not use_template else render_custom(
         db,
         company,
         "proforma" if quotation.document_type == DOCUMENT_PROFORMA else "quotation",
@@ -758,7 +770,11 @@ def build_quotation_html(db: Session, company_id: int, quotation_id: int, *, pap
 
 
 def render_quotation_pdf(db: Session, company_id: int, quotation_id: int, *, paper: Paper = "a4") -> BytesIO:
-    return _to_pdf(build_quotation_html(db, company_id, quotation_id, paper=paper), paper)
+    return BytesIO(document_pdf(
+        lambda use_template: build_quotation_html(db, company_id, quotation_id, paper=paper, use_template=use_template),
+        paper,
+        render_pdf,
+    ))
 
 
 # ---------------------------------------------------------------------------

@@ -35,12 +35,12 @@ from src.services.document_templates import (
     TAX_DOCUMENT_TYPES,
     TemplateValidationError,
     render_template_html,
+    render_template_pdf,
     sample_context,
     validate_css,
     validate_template,
     variables_for,
 )
-from src.services.pdf_paper import render_pdf
 
 router = APIRouter()
 _editor = require_company_role(UserRole.admin, UserRole.manager)
@@ -265,7 +265,8 @@ def validate(
     return _validation(payload, active_company)
 
 
-def _preview_html(payload: TemplatePreviewIn, company: CompanyProfile) -> str:
+def _preview(payload: TemplatePreviewIn, company: CompanyProfile, render):
+    """The sample document drawn by ``render``: the HTML or the PDF renderer, both limited."""
     result = _validation(payload, company)
     if not result.ok:
         raise HTTPException(
@@ -287,7 +288,7 @@ def _preview_html(payload: TemplatePreviewIn, company: CompanyProfile) -> str:
     if company.logo_data and company.logo_mime_type:
         context["company"]["logo"] = f"data:{company.logo_mime_type};base64,{company.logo_data}"
     try:
-        return render_template_html(payload.html, payload.css, context, paper=payload.paper)
+        return render(payload.html, payload.css, context, paper=payload.paper)
     except TemplateValidationError as exc:
         raise HTTPException(status_code=422, detail={"message": str(exc), "variable": None, "line": None}) from exc
 
@@ -298,7 +299,7 @@ def preview_html(
     _: User = Depends(_editor),
     active_company: CompanyProfile = Depends(get_active_company),
 ):
-    return Response(content=_preview_html(payload, active_company), media_type="text/html; charset=utf-8")
+    return Response(content=_preview(payload, active_company, render_template_html), media_type="text/html; charset=utf-8")
 
 
 @router.post("/preview-pdf")
@@ -307,7 +308,7 @@ def preview_pdf(
     current_user: User = Depends(_editor),
     active_company: CompanyProfile = Depends(get_active_company),
 ):
-    pdf = render_pdf(_preview_html(payload, active_company), payload.paper)
+    pdf = _preview(payload, active_company, render_template_pdf)
     track("document_template_pdf_previewed", distinct_id_for(current_user), {"paper": payload.paper})
     return StreamingResponse(
         BytesIO(pdf), media_type="application/pdf",
@@ -345,14 +346,14 @@ def import_template(
     """Imports a shared template file. It is validated like any other save, and never becomes a default."""
     try:
         shared = TemplateExport.model_validate(payload)
+        types = list(shared.document_types)
+        if is_composition(active_company):
+            # A shared Tax Invoice design arrives as a Bill of Supply one; tax variables are still refused.
+            types = ["bill_of_supply" if t == "tax_invoice" else t for t in types]
+        data = DocumentTemplateIn(
+            name=shared.name[:100], description=shared.description, document_types=list(dict.fromkeys(types)),
+            default_for=[], paper=shared.paper, html=shared.html, css=shared.css, custom_fields=shared.custom_fields,
+        )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="This is not a Simple Invoicing template file.") from exc
-    types = list(shared.document_types)
-    if is_composition(active_company):
-        # A shared Tax Invoice design arrives as a Bill of Supply one; tax variables are still refused.
-        types = ["bill_of_supply" if t == "tax_invoice" else t for t in types]
-    data = DocumentTemplateIn(
-        name=shared.name[:100], description=shared.description, document_types=list(dict.fromkeys(types)),
-        default_for=[], paper=shared.paper, html=shared.html, css=shared.css, custom_fields=shared.custom_fields,
-    )
     return create_template(data, db=db, current_user=current_user, active_company=active_company)

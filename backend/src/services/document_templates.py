@@ -188,12 +188,10 @@ MAX_OUTPUT_CHARS = 2_000_000
 # Tags that have no place in a printed document and could act on the public share page.
 # <meta charset> is fine; <meta http-equiv="refresh"> would redirect the share page.
 _FORBIDDEN_TAGS = ("script", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "form", "link")
-_FORBIDDEN_TAG_RE = re.compile(
-    r"<\s*/?\s*(" + "|".join(_FORBIDDEN_TAGS) + r"|meta(?=[^>]*http-equiv))\b[^>]*>", re.IGNORECASE
-)
-_FORBIDDEN_BLOCK_RE = re.compile(
-    r"<\s*(script|iframe|object|applet|frameset)\b[^>]*>.*?<\s*/\s*\1\s*>", re.IGNORECASE | re.DOTALL
-)
+# Matches only the start of a tag, so the scan is linear: a pattern that runs on to
+# the closing ">" takes minutes on a template full of "<", and holds up every request.
+_FORBIDDEN_TAG_RE = re.compile(r"<[\s/]*(" + "|".join(_FORBIDDEN_TAGS) + r")\b", re.IGNORECASE)
+_HTTP_EQUIV_RE = re.compile(r"http-equiv", re.IGNORECASE)
 _LOOP_SOURCES = {"items": "item", "company.address_lines": None, "customer.billing_address_lines": None, "document.terms_lines": None}
 CUSTOM_KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
@@ -306,9 +304,30 @@ def validate_template(
         raise TemplateValidationError(f"The template is too long (over {MAX_HTML_LENGTH:,} characters).")
     try:
         ast = _ENV.parse(html)
+        return _validate_ast(ast, html, document_types=document_types, composition=composition, custom_keys=custom_keys)
     except TemplateSyntaxError as exc:
         raise TemplateValidationError(f"Template syntax error on line {exc.lineno}: {exc.message}", line=exc.lineno) from exc
+    except RecursionError as exc:
+        raise TemplateValidationError("The template is nested too deeply. Simplify it.") from exc
 
+
+def _refuse_forbidden_markup(source: str, *, what: str) -> None:
+    match = _FORBIDDEN_TAG_RE.search(source)
+    tag = match.group(1).lower() if match else None
+    if match is None:
+        match = _HTTP_EQUIV_RE.search(source)
+        tag = "meta http-equiv"
+    if match is not None:
+        raise TemplateValidationError(
+            f"The <{tag}> tag is not allowed in {what}.",
+            variable=f"<{tag}>",
+            line=source.count("\n", 0, match.start()) + 1,
+        )
+
+
+def _validate_ast(
+    ast, html: str, *, document_types: list[str], composition: bool, custom_keys: list[str] | None
+) -> ValidationResult:
     for blocked in (nodes.Include, nodes.Extends, nodes.Import, nodes.FromImport):
         found = next(iter(ast.find_all(blocked)), None)
         if found is not None:
@@ -350,13 +369,7 @@ def validate_template(
         raise TemplateValidationError(
             f"Loops can be nested at most {MAX_LOOP_DEPTH} deep (this template nests {depth}).",
         )
-    for match in _FORBIDDEN_TAG_RE.finditer(html):
-        tag = match.group(1).lower()
-        raise TemplateValidationError(
-            f"The <{tag}> tag is not allowed in a document template.",
-            variable=f"<{tag}>",
-            line=html.count("\n", 0, match.start()) + 1,
-        )
+    _refuse_forbidden_markup(html, what="a document template")
 
     # Loop aliases: {% for item in items %} binds "item" to a line.
     aliases: dict[str, str] = {}
@@ -470,7 +483,7 @@ def ensure_bill_of_supply_wording(rendered: str) -> str:
     Saving already insists on both; a template can still hide them behind an
     {% if %}, so the print checks its own output and adds what is missing at the top.
     """
-    text = " ".join(re.sub(r"<[^>]+>", " ", rendered).lower().split())
+    text = " ".join(re.sub(r"<[^<>]+>", " ", rendered).lower().split())
     missing = []
     if BILL_OF_SUPPLY_TITLE.lower() not in text:
         missing.append(f'<div style="text-align:center;font-weight:bold;font-size:14pt">{BILL_OF_SUPPLY_TITLE.upper()}</div>')
@@ -479,7 +492,7 @@ def ensure_bill_of_supply_wording(rendered: str) -> str:
     if not missing:
         return rendered
     banner = "".join(missing)
-    match = re.search(r"<body[^>]*>", rendered, re.IGNORECASE)
+    match = re.search(r"<body[^<>]*>", rendered, re.IGNORECASE)
     if match:
         return rendered[: match.end()] + banner + rendered[match.end():]
     return banner + rendered
@@ -490,6 +503,7 @@ def validate_css(css: str) -> None:
         raise TemplateValidationError(f"The CSS is too long (over {MAX_CSS_LENGTH:,} characters).")
     if re.search(r"</\s*style", css, re.IGNORECASE):
         raise TemplateValidationError("The CSS cannot contain '</style>'.")
+    _refuse_forbidden_markup(css, what="the CSS")
 
 
 # ── Rendering ────────────────────────────────────────────────────────────────
@@ -510,14 +524,15 @@ def compose_html(html_body: str, css: str, paper: str) -> str:
 
 
 def scrub_html(html: str) -> str:
-    """Drop tags a printed document never needs and that could act in a browser.
+    """Disarm tags a printed document never needs and that could act in a browser.
 
-    Values are escaped, so only the template's own markup can carry these; saving
-    refuses them too. This is the belt for a template stored before that rule, and
-    for the public share page, where the HTML is shown in a browser.
+    Saving refuses them, but a template can still put one together while it renders
+    (``<{{ 'script' }}>``). This runs on the finished page, CSS included, because the
+    public share page shows that page in a browser. Nothing is removed, only escaped
+    or renamed: removing a tag can join the text around it into a new one.
     """
-    html = _FORBIDDEN_BLOCK_RE.sub("", html)
-    return _FORBIDDEN_TAG_RE.sub("", html)
+    html = _FORBIDDEN_TAG_RE.sub(lambda match: "&lt;" + match.group(0)[1:], html)
+    return _HTTP_EQUIV_RE.sub("data-http-equiv", html)
 
 
 def _render_body(html: str, context: dict) -> str:
@@ -543,7 +558,7 @@ def _render_body(html: str, context: dict) -> str:
 
 def render_template_html_inline(html: str, css: str, context: dict, *, paper: str) -> str:
     """Render without the worker process. Only the worker itself should call this."""
-    return compose_html(scrub_html(_render_body(html, context)), css, paper)
+    return scrub_html(compose_html(_render_body(html, context), css, paper))
 
 
 def render_template_pdf_inline(html: str, css: str, context: dict, *, paper: str) -> bytes:
@@ -556,14 +571,30 @@ def render_template_html(html: str, css: str, context: dict, *, paper: str) -> s
     """Render a user template to HTML in a worker with time and memory limits."""
     from src.services.template_sandbox import run_limited
 
-    return run_limited("html", html, css, context, paper)
+    return run_limited("template_html", html, css, context, paper)
 
 
 def render_template_pdf(html: str, css: str, context: dict, *, paper: str) -> bytes:
     """Render a user template to a PDF (Jinja and WeasyPrint) in a limited worker."""
     from src.services.template_sandbox import run_limited
 
-    return run_limited("pdf", html, css, context, paper)
+    return run_limited("template_pdf", html, css, context, paper)
+
+
+class TemplateDocument(str):
+    """The finished HTML of a document drawn with a company's own template.
+
+    The mark tells :func:`src.services.document_template_store.document_pdf` to make
+    the PDF in the limited worker: the page is only as well behaved as its author.
+    """
+
+
+def render_document_pdf(html: str | list[str], paper: str) -> bytes:
+    """A finished template page (or one per copy) to a PDF, in the limited worker."""
+    from src.services.template_sandbox import run_limited
+
+    pages = str(html) if isinstance(html, str) else [str(page) for page in html]
+    return run_limited("document_pdf", pages, paper)
 
 
 # ── Context ──────────────────────────────────────────────────────────────────

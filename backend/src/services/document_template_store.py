@@ -9,6 +9,7 @@ the callers in ``share_documents`` print the built-in design as before.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
@@ -16,10 +17,12 @@ from src.models.document_template import DocumentTemplate
 from src.services.composition import is_composition
 from src.services.document_templates import (
     TAX_DOCUMENT_TYPES,
+    TemplateDocument,
     TemplateValidationError,
     build_context,
     compose_html,
     ensure_bill_of_supply_wording,
+    render_document_pdf,
     render_template_html,
     validate_template,
 )
@@ -92,11 +95,31 @@ def render_custom(
             rendered = render_template_html(template.html, template.css or "", context, paper=paper)
             if document_type == "bill_of_supply":
                 rendered = ensure_bill_of_supply_wording(rendered)
-            htmls.append(rendered)
+            htmls.append(TemplateDocument(rendered))
         except TemplateValidationError as exc:
             logger.warning("Custom template %s failed to render: %s", template.id, exc)
             return None
     return htmls[0] if len(htmls) == 1 else htmls
 
 
-__all__ = ["default_template", "render_custom", "usable_for", "compose_html"]
+def document_pdf(
+    build: Callable[[bool], str | list[str]], paper: str, render_built_in: Callable[[str | list[str], str], bytes]
+) -> bytes:
+    """The PDF of a document. ``build(use_template)`` returns its HTML.
+
+    A page drawn with the company's own template goes through the limited worker, and
+    falls back to the built-in design when it cannot be laid out within the limits. A
+    built-in page is drawn by the caller's ``render_built_in``, as it always was.
+    """
+    html = build(True)
+    first = html if isinstance(html, str) else (html[0] if html else "")
+    if isinstance(first, TemplateDocument):
+        try:
+            return render_document_pdf(html, paper)
+        except TemplateValidationError as exc:
+            logger.warning("A custom template could not be drawn as a PDF, using the built-in design: %s", exc)
+            html = build(False)
+    return render_built_in(html, paper)
+
+
+__all__ = ["default_template", "document_pdf", "render_custom", "usable_for", "compose_html"]

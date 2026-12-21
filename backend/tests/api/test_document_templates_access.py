@@ -22,7 +22,7 @@ from tests.api.test_tenant_isolation import (  # noqa: F401  (fixtures)
 
 TEMPLATES = "/api/document-templates"
 BOS_HTML = "<h1>{{ document.title }}</h1><p>{{ document.composition_declaration }}</p>"
-TAX_HTML = "<h1>CUSTOM-LETTERHEAD {{ document.title }}</h1>{% for item in items %}<p>{{ item.name }}</p>{% endfor %}"
+TAX_HTML = "<h1>CUSTOM-LETTERHEAD {{ document.title }}</h1>{% for item in items %}<p>{{ item.name }}</p>{% endfor %}<p>{{ totals.total_tax }}</p>"
 
 
 def _template(client, html=TAX_HTML, types=("tax_invoice",), default=("tax_invoice",)):
@@ -104,7 +104,7 @@ def test_abusive_templates_are_refused_with_a_reason(client, tenants, act_as, ht
 
 def test_an_empty_replace_is_stopped_while_rendering(client, tenants, act_as):
     act_as(tenants.user_a)
-    preview = {"html": "{{ company.name | replace('', 'x' ) }}", "css": "", "document_type": "tax_invoice", "paper": "a4"}
+    preview = {"html": "{{ company.name | replace('', 'x' ) }}", "css": "", "document_type": "quotation", "paper": "a4"}
     response = client.post(f"{TEMPLATES}/preview-html", json=preview)
     assert response.status_code == 422 and "replace" in response.text
 
@@ -112,4 +112,24 @@ def test_an_empty_replace_is_stopped_while_rendering(client, tenants, act_as):
 def test_a_render_that_runs_too_long_is_stopped(monkeypatch):
     monkeypatch.setattr(template_sandbox, "WALL_SECONDS", 0)
     with pytest.raises(TemplateValidationError, match="took too long"):
-        template_sandbox.run_limited("pdf", "<p>slow</p>", "", {}, "a4")
+        template_sandbox.run_limited("template_pdf", "<p>slow</p>", "", {}, "a4")
+
+
+def test_a_template_that_cannot_be_drawn_falls_back_to_the_built_in_design(client, tenants, act_as):
+    """On the public link too: WeasyPrint runs in the limited worker, never in the API process."""
+    act_as(tenants.user_a)
+    url = f"/s/{tenants.share['token']}/pdf"
+    _template(client)
+    assert "CUSTOM-LETTERHEAD" in _pdf_text(client.get(url))
+    _template(client, html=TAX_HTML + '<table><tr><td colspan="50000000">x</td></tr></table>')
+    text = _pdf_text(client.get(url))
+    assert "CUSTOM-LETTERHEAD" not in text and "Widget ALPHA-1" in text
+
+
+def _pdf_text(response):
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    assert response.status_code == 200, response.text
+    return " ".join(PdfReader(BytesIO(response.content)).pages[0].extract_text().split())

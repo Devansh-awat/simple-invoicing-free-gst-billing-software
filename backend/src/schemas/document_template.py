@@ -11,6 +11,19 @@ DocumentType = Literal["tax_invoice", "bill_of_supply", "quotation", "proforma",
 TemplatePaper = Literal["a4", "a5", "thermal80", "thermal58"]
 
 
+def _check_custom_fields(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > 30:
+        raise ValueError("At most 30 custom fields.")
+    for key, text in value.items():
+        if not CUSTOM_KEY.match(key):
+            raise ValueError(
+                f"Custom field name '{key}' must start with a letter and use only a-z, 0-9 and _ (40 max)."
+            )
+        if len(text) > 500:
+            raise ValueError(f"Custom field '{key}' is longer than 500 characters.")
+    return value
+
+
 class DocumentTemplateIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
@@ -29,16 +42,7 @@ class DocumentTemplateIn(BaseModel):
     @field_validator("custom_fields")
     @classmethod
     def _keys(cls, value: dict[str, str]) -> dict[str, str]:
-        if len(value) > 30:
-            raise ValueError("At most 30 custom fields.")
-        for key, text in value.items():
-            if not CUSTOM_KEY.match(key):
-                raise ValueError(
-                    f"Custom field name '{key}' must start with a letter and use only a-z, 0-9 and _ (40 max)."
-                )
-            if len(text) > 500:
-                raise ValueError(f"Custom field '{key}' is longer than 500 characters.")
-        return value
+        return _check_custom_fields(value)
 
 
 class DocumentTemplateOut(DocumentTemplateIn):
@@ -89,6 +93,11 @@ class TemplatePreviewIn(BaseModel):
     document_types: list[DocumentType] | None = None
     paper: TemplatePaper = "a4"
     custom_fields: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("custom_fields")
+    @classmethod
+    def _keys(cls, value: dict[str, str]) -> dict[str, str]:
+        return _check_custom_fields(value)
 
 
 class TemplateValidationOut(BaseModel):

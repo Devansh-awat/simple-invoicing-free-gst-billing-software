@@ -5,7 +5,9 @@ refuses the obvious ways to make a render explode (``*``, ``range``, ``{% set %}
 deep loops, unbounded filters). This module is the backstop for everything else:
 each render runs in a fresh child process with a cap on memory and CPU time and a
 wall-clock timeout, so no template, however it is written, can hang a worker or
-exhaust the server's memory. WeasyPrint runs in the same child for PDF previews.
+exhaust the server's memory. WeasyPrint runs in a child too, for previews and for
+the documents themselves: a few characters of HTML or CSS (a huge ``colspan``) can
+make it use gigabytes.
 
 Children come from a ``forkserver`` that has already imported the renderer and
 WeasyPrint, so a render costs a fork, not an interpreter start-up, and never
@@ -26,6 +28,10 @@ from src.services.document_templates import TemplateValidationError
 WALL_SECONDS = 20
 CPU_SECONDS = 15
 MEMORY_BYTES = 1536 * 1024 * 1024
+# The limits above are for one render. This many run at once in each API process, so
+# together they stay bounded too; others wait their turn.
+MAX_CONCURRENT = 4
+_slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 
 _PRELOAD = ["src.services.document_templates", "src.services.pdf_paper", "weasyprint"]
 _context = None
@@ -52,18 +58,27 @@ def _limit_self() -> None:
             pass
 
 
-def _child(conn, kind: str, html: str, css: str, context: dict, paper: str) -> None:
+def _render(kind: str, *args):
+    from src.services import document_templates as dt
+    from src.services.pdf_paper import render_pdf
+
+    if kind == "document_pdf":
+        html, paper = args
+        return render_pdf(html, paper)
+    html, css, context, paper = args
+    if kind == "template_pdf":
+        return dt.render_template_pdf_inline(html, css, context, paper=paper)
+    return dt.render_template_html_inline(html, css, context, paper=paper)
+
+
+def _child(conn, kind: str, args: tuple) -> None:
     _limit_self()
     try:
-        from src.services import document_templates as dt
-
-        if kind == "pdf":
-            result = dt.render_template_pdf_inline(html, css, context, paper=paper)
-        else:
-            result = dt.render_template_html_inline(html, css, context, paper=paper)
-        conn.send(("ok", result))
+        conn.send(("ok", _render(kind, *args)))
     except TemplateValidationError as exc:
         conn.send(("invalid", (str(exc), exc.variable, exc.line)))
+    except RecursionError:
+        conn.send(("invalid", ("The template is nested too deeply. Simplify it.", None, None)))
     except MemoryError:
         conn.send(("invalid", ("The template needs too much memory to render.", None, None)))
     except BaseException as exc:  # noqa: BLE001 - everything goes back as a message
@@ -74,24 +89,37 @@ def _child(conn, kind: str, html: str, css: str, context: dict, paper: str) -> N
         os._exit(0)
 
 
-def run_limited(kind: str, html: str, css: str, context: dict, paper: str):
-    """Render ``kind`` ("html" or "pdf") in a limited child; raise TemplateValidationError on any failure."""
+def run_limited(kind: str, *args):
+    """Render in a limited child; raise TemplateValidationError on any failure.
+
+    ``kind`` is "template_html" or "template_pdf" with ``html, css, context, paper``,
+    or "document_pdf" with ``html, paper`` for a page that is already rendered.
+    """
+    if not _slots.acquire(timeout=WALL_SECONDS):
+        raise TemplateValidationError("Other templates are being drawn just now. Try again in a minute.")
+    try:
+        return _run(kind, args)
+    finally:
+        _slots.release()
+
+
+def _run(kind: str, args: tuple):
     ctx = _ctx()
     receiver, sender = ctx.Pipe(duplex=False)
-    process = ctx.Process(target=_child, args=(sender, kind, html, css, context, paper), daemon=True)
+    process = ctx.Process(target=_child, args=(sender, kind, args), daemon=True)
     process.start()
     sender.close()
     try:
         if not receiver.poll(WALL_SECONDS):
             raise TemplateValidationError(
-                f"The template took too long to render (over {WALL_SECONDS} seconds). Simplify its loops."
+                f"The template took too long to render (over {WALL_SECONDS} seconds). Simplify it."
             )
         try:
             status, payload = receiver.recv()
-        except EOFError:
+        except (EOFError, OSError):
             # The child died without answering: the CPU or memory limit killed it.
             raise TemplateValidationError(
-                "The template used too much time or memory to render. Simplify its loops."
+                "The template used too much time or memory to render. Simplify it."
             ) from None
     finally:
         receiver.close()

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from src.models.company import CompanyProfile
 from src.models.delivery_challan import DeliveryChallan
 from src.models.product import Product
-from src.services.document_template_store import render_custom
+from src.services.document_template_store import document_pdf, render_custom
 from src.services.pdf_paper import Paper, is_thermal, render_pdf
 from src.services.pdf_templates.delivery_challan_template import (
     CHALLAN_COPY_LABELS,
@@ -19,7 +19,7 @@ from src.services.pdf_templates.thermal_template import build_thermal_copies, th
 
 
 def build_delivery_challan_html(
-    db: Session, company_id: int, challan_id: int, *, copies: int = 1, paper: Paper = "a4"
+    db: Session, company_id: int, challan_id: int, *, copies: int = 1, paper: Paper = "a4", use_template: bool = True
 ) -> str | list[str]:
     """The challan for ``paper``: one document for a sheet, one HTML per copy for a roll."""
     challan = (
@@ -39,7 +39,7 @@ def build_delivery_challan_html(
     )
     company = db.query(CompanyProfile).filter(CompanyProfile.id == company_id).first()
     show_sku = company.show_sku_on_pdf if company else True
-    custom = render_custom(
+    custom = None if not use_template else render_custom(
         db,
         company,
         "delivery_challan",
@@ -66,5 +66,10 @@ def build_delivery_challan_html(
 def render_delivery_challan_pdf(
     db: Session, company_id: int, challan_id: int, *, copies: int = 1, paper: Paper = "a4"
 ) -> BytesIO:
-    html = build_delivery_challan_html(db, company_id, challan_id, copies=copies, paper=paper)
-    return BytesIO(render_pdf(html, paper))
+    return BytesIO(document_pdf(
+        lambda use_template: build_delivery_challan_html(
+            db, company_id, challan_id, copies=copies, paper=paper, use_template=use_template
+        ),
+        paper,
+        render_pdf,
+    ))
