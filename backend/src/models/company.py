@@ -104,7 +104,7 @@ class CompanyProfile(Base):
     # and GSTR-4 yearly. Read when a sales bill is saved: each bill keeps what it
     # was issued as (invoices.bill_of_supply), so switching never rewrites history.
     gst_registration_type = Column(String(16), nullable=False, default="regular", server_default=text("'regular'"))
-    # Which composition rate applies (Rule 7 CGST Rules / Notification 2/2019-CT(Rate)):
+    # Which composition rate applies (Rule 7 CGST Rules, Notification 50/2020-CT):
     # trader, manufacturer, restaurant or services. NULL for a regular company.
     composition_category = Column(String(16), nullable=True)
     # The total composition rate in percent (CGST + SGST, split equally), e.g. 1.00.

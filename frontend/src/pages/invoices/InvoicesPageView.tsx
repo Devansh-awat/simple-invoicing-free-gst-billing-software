@@ -758,6 +758,13 @@ export default function InvoicesPage() {
   const savedKind = editingSavedKind && editingSavedKind.id === editingInvoiceId ? editingSavedKind : null;
   const chargesGst = billCarriesTax({ voucherType, isQuote, company, existing: savedKind });
   const isBillOfSupply = !chargesGst && voucherType === 'sales' && !isQuote;
+  const interstateBillWarning = interstateBillOfSupplyWarning({
+    isBillOfSupply,
+    interstate: composerInterstateSupply,
+    placeOfSupply,
+    companyGst: company?.gst,
+    customer: selectedLedger,
+  });
   const lineGstRateFor = (line: Parameters<typeof billedLineGstRate>[0], product: Parameters<typeof billedLineGstRate>[1]) =>
     chargesGst ? billedLineGstRate(line, product) : 0;
 
@@ -886,7 +893,7 @@ export default function InvoicesPage() {
     if (repeatSerialLines && repeatOn) setRepeatOn(false);
   }, [repeatSerialLines, repeatOn]);
   const moreOptionsHint = moreOptionsRepeatPrefix(repeatActive ? repeatDay : null)
-    + moreOptionsSummary({ voucherType, inUse: advancedInUse });
+    + moreOptionsSummary({ voucherType, inUse: advancedInUse, chargesGst });
   const { data: dueToRepeat } = useQuery({
     queryKey: invoiceQueryKeys.dueToRepeat,
     queryFn: fetchBillsDueToRepeat,
@@ -3538,9 +3545,9 @@ export default function InvoicesPage() {
               </span>
             </p>
           ) : null}
-          {interstateBillOfSupplyWarning(isBillOfSupply, composerInterstateSupply) ? (
+          {interstateBillWarning ? (
             <p className="field-warning" role="alert" data-testid="composer-interstate-bill-of-supply">
-              {interstateBillOfSupplyWarning(isBillOfSupply, composerInterstateSupply)}
+              {interstateBillWarning}
             </p>
           ) : null}
 

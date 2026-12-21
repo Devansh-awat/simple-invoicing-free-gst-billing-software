@@ -12,7 +12,8 @@ change in the law is a change here. Checked in December 2026 against:
   no input tax credit; no inter-State outward supply.
 * CGST Rules, Chapter II (Composition Rules), https://cbic-gst.gov.in/composition-rules.html
 * Notification 14/2019-Central Tax (7 March 2019): the Rs 75 lakh States.
-* Notification 2/2019-Central Tax (Rate): the 6% option for services.
+* Notification 50/2020-Central Tax: rule 7 as substituted, with the 6% rate for services
+  under section 10(2A) (first allowed by Notification 2/2019-Central Tax (Rate)).
 * Form GST CMP-08 as inserted by Notification 20/2019-Central Tax (23 April 2019),
   and the GST portal's CMP-08 FAQ, https://tutorial.gst.gov.in/userguide/returns/FAQs_CMP02.htm
   -- due on the 18th of the month after the quarter; no late fee; interest on late payment.
@@ -46,8 +47,7 @@ class CategoryRule:
     default_rate: Decimal
     # What the rate is charged on. "turnover": all supplies in the State, exempt
     # ones included (manufacturers, restaurants). "taxable": taxable supplies only
-    # (traders under rule 7; services under 2/2019-CT(Rate), a rate notification
-    # that leaves exempt supplies exempt).
+    # (traders and section 10(2A) services, rule 7 as substituted by 50/2020-CT).
     tax_base: Literal["turnover", "taxable"]
     turnover_limit_note: str
     source: str
@@ -80,7 +80,10 @@ CATEGORY_RULES: dict[str, CategoryRule] = {
         default_rate=Decimal("6.00"),
         tax_base="taxable",
         turnover_limit_note="Rs 50 lakh",
-        source="Notification 2/2019-Central Tax (Rate): 3% CGST + 3% SGST",
+        source=(
+            "Rule 7 CGST Rules (Notification 50/2020-Central Tax): 3% CGST + 3% SGST of the turnover "
+            "of taxable supplies in the State"
+        ),
     ),
 }
 
@@ -185,10 +188,10 @@ INTEREST_RATE_PERCENT = Decimal("18")
 
 
 def interest_estimate(tax: Decimal, due: date, paid_on: date) -> Decimal:
+    """Exact, so the caller rounds it once."""
     if tax <= 0 or paid_on <= due:
         return Decimal("0.00")
     days = (paid_on - due).days
-    """Exact, so the caller rounds it once."""
     return tax * INTEREST_RATE_PERCENT / Decimal("100") * Decimal(days) / Decimal("365")
 
 
