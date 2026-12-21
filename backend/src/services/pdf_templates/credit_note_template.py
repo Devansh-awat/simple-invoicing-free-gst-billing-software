@@ -150,7 +150,7 @@ def _build_credit_note_html(
           <td>{idx}</td>
           <td>{product_name}{_build_item_serials_html(serials[idx - 1] if serials else None)}</td>
           <td class="nowrap">{hsn}</td>
-          <td>{source_number}</td>
+          <td class="nowrap">{source_number}</td>
           <td class="right">{_pdf_display_quantity(item.quantity, getattr(prod, 'allow_decimal', None) if prod else None)}</td>
           <td class="right">{_fmt_currency(float(item.unit_price or 0), currency)}</td>
           {"" if no_tax else f'<td class="right">{_fmt_currency(float(item.taxable_amount or 0), currency)}</td>'}
@@ -365,6 +365,13 @@ def _build_credit_note_html(
   }}
   .sheet__table tbody td.right {{
     white-space: nowrap;
+  }}
+  /* The bill number and HSN stay whole: "overflow-wrap: anywhere" above let a
+     long item name squeeze "INV-2026-003" into "INV-2026-00" / "3". A GST bill
+     number is at most 16 characters (Rule 46), so the column stays narrow. */
+  .sheet__table tbody td.nowrap {{
+    white-space: nowrap;
+    overflow-wrap: normal;
   }}
   .sheet__table tbody tr {{
     break-inside: avoid;

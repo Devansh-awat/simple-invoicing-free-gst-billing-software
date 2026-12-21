@@ -12,6 +12,13 @@ export function shownCreditNoteDate(choice: string | null, today: string): strin
   return choice ?? today;
 }
 
+/** What is wrong with the date picked for the note, or null. Today (null) is always fine. */
+export function creditNoteDateError(choice: string | null, today: string): string | null {
+  if (choice === '') return 'Enter a date.';
+  if (choice !== null && choice > today) return "Date can't be in the future.";
+  return null;
+}
+
 function monthLabel(isoDate: string): string {
   const [year, month] = isoDate.split('-').map(Number);
   return new Date(year, month - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });

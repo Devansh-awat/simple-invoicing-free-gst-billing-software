@@ -160,6 +160,7 @@ def test_login_redirects_to_google_with_the_app_origin_callback(client, shared, 
     assert google.redirect_uris == [f"{APP}/api/auth/oauth/google/callback"]
     cookie = response.headers["set-cookie"]
     assert cookie.startswith("si_oauth_state=")
+    assert "max-age=1800" in cookie.lower()
     assert "samesite=lax" in cookie.lower()
     assert "httponly" in cookie.lower()
 

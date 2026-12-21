@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { getApiErrorMessage } from '../../api/client';
 import ModalCloseButton from '../../components/ModalCloseButton';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import useDebouncedValue from '../../hooks/useDebouncedValue';
 import { fetchAvailableSerials } from '../../features/serials/api';
 import type { Serial } from '../../features/serials/types';
@@ -40,8 +41,10 @@ export default function SerialHistoryDrawer({
   const [error, setError] = useState('');
 
   const debouncedSearch = useDebouncedValue(search, 300);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEscapeClose(onClose);
+  useDialogFocus(panelRef);
 
   useEffect(() => {
     setPage(1);
@@ -87,11 +90,14 @@ export default function SerialHistoryDrawer({
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className="modal-panel modal-panel--serial-history"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
+        style={{ outline: 'none' }}
       >
         <div className="panel__header">
           <div>

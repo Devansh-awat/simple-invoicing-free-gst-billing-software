@@ -82,16 +82,16 @@ describe('RegisterPage', () => {
     expect(html).not.toContain('evil.com');
   });
 
-  describe('after a reload', () => {
-    function stubSession(value: string | null) {
+  describe('coming back in this browser', () => {
+    function stubStored(value: string | null) {
       vi.stubGlobal('window', {
-        sessionStorage: { getItem: () => value, setItem: vi.fn(), removeItem: vi.fn() },
+        localStorage: { getItem: () => value, setItem: vi.fn(), removeItem: vi.fn() },
       });
     }
     afterEach(() => vi.unstubAllGlobals());
 
     it('shows Check your email again for an address sent within 24 hours', () => {
-      stubSession(JSON.stringify({ email: 'a@example.com', sentAt: Date.now() - 60_000 }));
+      stubStored(JSON.stringify({ email: 'a@example.com', sentAt: Date.now() - 60_000 }));
       const html = render();
       expect(html).toContain('Check your email');
       expect(html).toContain('<p class="sent-address">a@example.com</p>');
@@ -99,9 +99,9 @@ describe('RegisterPage', () => {
     });
 
     it('shows the form when the saved state is older than 24 hours or absent', () => {
-      stubSession(JSON.stringify({ email: 'a@example.com', sentAt: Date.now() - 25 * 3600_000 }));
+      stubStored(JSON.stringify({ email: 'a@example.com', sentAt: Date.now() - 25 * 3600_000 }));
       expect(render()).toContain('<form');
-      stubSession(null);
+      stubStored(null);
       expect(render()).toContain('<form');
       expect(PENDING_CHECK_EMAIL_KEY).toBeTruthy();
     });

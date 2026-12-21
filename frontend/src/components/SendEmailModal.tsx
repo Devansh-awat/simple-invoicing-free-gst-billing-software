@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import ModalCloseButton from './ModalCloseButton';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import api, { getApiErrorMessage } from '../api/client';
 
 export type EmailType = 'invoice' | 'statement' | 'reminder' | 'salesReport';
@@ -74,6 +75,9 @@ export default function SendEmailModal({
 
   useEscapeClose(onClose);
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef);
+
   const getEndpoint = () => {
     switch (type) {
       case 'invoice':
@@ -141,7 +145,7 @@ export default function SendEmailModal({
 
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="send-email-title">
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div ref={panelRef} tabIndex={-1} className="modal-panel" onClick={(e) => e.stopPropagation()} style={{ outline: 'none' }}>
         <div className="panel__header">
           <div>
             <p className="eyebrow">Compose email</p>

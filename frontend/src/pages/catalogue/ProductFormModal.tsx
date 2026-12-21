@@ -4,6 +4,7 @@ import api, { getApiErrorMessage } from '../../api/client';
 import ModalCloseButton from '../../components/ModalCloseButton';
 import { busyClass, createSubmitGuard, isConnectionOrServerError, SAVE_FAILED_MESSAGE } from '../../utils/saveFeedback';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import type { Product, ProductCreate } from '../../types/api';
 import SerialChips from '../invoices/components/SerialChips';
 import type { CatalogueRow } from './types';
@@ -225,24 +226,26 @@ export default function ProductFormModal({
   const savedRef = useRef<SavedProduct | null>(null);
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const stockCheckRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  // Decided once on open: the stock checkbox when the cell asked for it and it
+  // is not disabled, the first field otherwise. A disabled checkbox is skipped
+  // because focusing it does nothing and focus would stay behind the dialog.
+  const [openFocusRef] = useState(() =>
+    initialFocus === 'stock' && !form.track_serials ? stockCheckRef : firstFieldRef,
+  );
 
   const onCancel = () => onCancelProp(savedRef.current !== null);
   useEscapeClose(onCancel);
+  useDialogFocus(panelRef, { initialFocus: openFocusRef });
 
   useEffect(() => {
     if (reveal) revealFieldError(reveal.id);
   }, [reveal]);
 
-  // Opening a dialog should land the caret in it, not leave focus behind on the
-  // button that summoned it.
+  // Opening from a "Not tracked · Turn on" cell lands on the stock checkbox
+  // halfway down the form, so bring it into the middle of the screen.
   useEffect(() => {
-    const stockCheck = stockCheckRef.current;
-    if (initialFocus === 'stock' && stockCheck && !stockCheck.disabled) {
-      stockCheck.focus({ preventScroll: true });
-      stockCheck.scrollIntoView({ block: 'center' });
-      return;
-    }
-    firstFieldRef.current?.focus();
+    if (initialFocus === 'stock') stockCheckRef.current?.scrollIntoView({ block: 'center' });
     // Only on open: later renders must not pull focus back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -486,11 +489,14 @@ export default function ProductFormModal({
   return (
     <div className="modal-overlay" onClick={onCancel}>
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className="modal-panel modal-panel--product-form"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
+        style={{ outline: 'none' }}
       >
         <div className="panel__header">
           <div>

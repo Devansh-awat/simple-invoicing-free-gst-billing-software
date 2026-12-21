@@ -483,7 +483,8 @@ def test_any_member_lists_only_admin_and_manager_change(client, db_session, two_
     expected = 200 if can_change else 403
     assert (added.status_code, changed.status_code) == (expected, expected), (added.text, changed.text)
 
-    # Phone and email follow the same rule as the name (#1551); everyone sees them in the list.
+    # Changing the contacts is editor-only, like everything else here. Who may
+    # see them in the list is test_only_admin_and_manager_see_contacts_in_the_list.
     contact = client.put(
         f"/api/sales-persons/{alices_person['id']}", headers=in_alpha,
         json={"phone": "98765 43210", "email": "alice.seller@example.com"},
@@ -503,6 +504,36 @@ def test_any_member_lists_only_admin_and_manager_change(client, db_session, two_
             "items": [{"product_id": product, "quantity": 1, "unit_price": 100}],
         }))
         assert bill["sales_person_name"] == "Alices Seller"
+
+
+@pytest.mark.parametrize("role, sees_contacts", [
+    (UserRole.admin, True),
+    (UserRole.manager, True),
+    (UserRole.staff, False),
+])
+def test_only_admin_and_manager_see_contacts_in_the_list(
+    client, db_session, two_shops, act_as, role, sees_contacts
+):
+    # The contacts exist before Bob lists anything: Alice saves them as the
+    # admin of her company, so a staff listing that shows nulls is hiding
+    # real values, not values that were never saved (#1628). The name itself
+    # stays visible to every role, since the bill composer needs it.
+    alice, bob, alpha, beta, parts, alices_person, bobs_person = two_shops
+    act_as(alice)
+    _ok(client.put(
+        f"/api/sales-persons/{alices_person['id']}", headers=iso._headers(alpha),
+        json={"phone": "98765 43210", "email": "alice.seller@example.com"},
+    ))
+    add_membership(db_session, bob, db_session.get(CompanyProfile, alpha), role)
+    db_session.commit()
+
+    act_as(bob)
+    listed = _ok(client.get("/api/sales-persons/", headers=iso._headers(alpha)))
+    saved = next(p for p in listed if p["id"] == alices_person["id"])
+    assert saved["name"] == "Alices Seller"
+    assert (saved["phone"], saved["email"]) == (
+        ("98765 43210", "alice.seller@example.com") if sees_contacts else (None, None)
+    )
 
 
 # ── Invoice Feed CSV (#1483) ─────────────────────────────────────────────────

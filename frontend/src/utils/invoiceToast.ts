@@ -119,6 +119,6 @@ export function invoiceCancelConfirmMessage(input: {
   if (count) {
     parts.push(`Stock will be ${input.voucherType === 'purchase' ? 'taken out' : 'put back'} for ${count}.`);
   }
-  parts.push('You can still see it when you show cancelled invoices.');
+  parts.push('You can restore it later from Show cancelled.');
   return parts.join(' ');
 }

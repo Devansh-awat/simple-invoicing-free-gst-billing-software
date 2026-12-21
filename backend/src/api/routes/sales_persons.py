@@ -4,7 +4,8 @@ Each has a name and, since #1551, an optional phone and email.
 
 No delete: a bill keeps its sales person for life. Anyone in the company can
 list them (the bill composer needs the names); only an admin or manager changes
-the list. Every query is scoped to the active company. Anyone who can see the
+the list, and staff get the names only — phone and email come back null for
+them (#1628). Every query is scoped to the active company. Anyone who can see the
 Sales by person report can also download it as CSV or PDF (#1551).
 """
 
@@ -30,6 +31,7 @@ from src.schemas.sales_person import (
     SalesPersonSummaryOut,
     SalesPersonUpdate,
 )
+from src.services.company_access import company_role
 from src.services.sales_persons import (
     BillStatusFilter,
     find_by_name,
@@ -72,18 +74,44 @@ def _commit(db: Session, company_id: int, name: str) -> None:
         raise _duplicate(existing)
 
 
+def _listed(person: SalesPerson, *, hide_contacts: bool) -> SalesPersonOut:
+    """One list row; staff rows carry no phone or email (#1628).
+
+    Built field by field rather than blanking the ORM object, so hiding a
+    contact can never be saved back to the row by a later commit.
+    """
+    return SalesPersonOut(
+        id=person.id,
+        name=person.name,
+        phone=None if hide_contacts else person.phone,
+        email=None if hide_contacts else person.email,
+        is_active=person.is_active,
+        created_at=person.created_at,
+        updated_at=person.updated_at,
+    )
+
+
 @router.get("", response_model=list[SalesPersonOut], include_in_schema=False)
 @router.get("/", response_model=list[SalesPersonOut])
 def list_sales_persons(
     include_inactive: bool = Query(False),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     active_company: CompanyProfile = Depends(get_active_company),
 ):
     query = sales_person_query(db, active_company.id)
     if not include_inactive:
         query = query.filter(SalesPerson.is_active.is_(True))
-    return query.order_by(func.lower(SalesPerson.name).asc(), SalesPerson.id.asc()).all()
+    persons = query.order_by(func.lower(SalesPerson.name).asc(), SalesPerson.id.asc()).all()
+    # Least privilege (#1628): staff pick names for bills, but a colleague's
+    # phone and email are admin/manager business. Anyone who is not one of
+    # those roles in this company (staff, or no membership role at all)
+    # gets the list without contacts.
+    hide_contacts = company_role(db, current_user, active_company.id) not in (
+        UserRole.admin,
+        UserRole.manager,
+    )
+    return [_listed(person, hide_contacts=hide_contacts) for person in persons]
 
 
 def _check_range(date_from: date | None, date_to: date | None) -> None:

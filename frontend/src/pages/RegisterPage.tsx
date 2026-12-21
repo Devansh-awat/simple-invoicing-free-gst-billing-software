@@ -16,7 +16,8 @@ const SIGN_IN_LINK_STYLE = { fontWeight: 700, textDecoration: 'underline', color
 
 export default function RegisterPage() {
   const [fullName, setFullName] = useState('');
-  // A reload within 24 h in the same tab brings the "Check your email" screen back.
+  // Coming back within 24 h in this browser, even in a new tab, brings
+  // the "Check your email" screen back instead of an empty form (#1844).
   const [pendingEmail] = useState(() => loadPendingCheckEmail());
   const [email, setEmail] = useState(pendingEmail ?? '');
   const [error, setError] = useState('');
@@ -90,6 +91,7 @@ export default function RegisterPage() {
           onChangeAddress={onChangeAddress}
           onResend={() => void onResend()}
           toasts={toasts}
+          next={next}
         />
       </AuthLayout>
     );

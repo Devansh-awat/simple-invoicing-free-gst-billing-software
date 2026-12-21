@@ -268,14 +268,14 @@ app.add_middleware(
 #   - Its own cookie name, so it cannot collide with anything the SPA sets.
 #   - SameSite=Lax: the provider sends the user back with a top-level GET, which
 #     Lax still carries; a cross-site POST or subresource request does not.
-#   - Ten minutes: a sign-in that takes longer simply starts again.
+#   - Thirty minutes: a sign-in that takes longer simply starts again.
 #   - A key derived from SECRET_KEY rather than SECRET_KEY itself, so the same
 #     bytes never sign both a JWT and a cookie.
 app.add_middleware(
     SessionMiddleware,
     secret_key=hashlib.sha256(b"oauth-session:" + settings.SECRET_KEY.encode()).hexdigest(),
     session_cookie="si_oauth_state",
-    max_age=600,
+    max_age=1800,
     same_site="lax",
     https_only=settings.ENVIRONMENT == "production",
 )

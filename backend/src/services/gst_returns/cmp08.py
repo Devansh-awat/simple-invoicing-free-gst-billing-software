@@ -16,8 +16,8 @@ dealer pays CGST and SGST in halves; integrated tax and cess stay 0 on outward r
 The numbers come from the same books and the same date rules the GSTR-1 and GSTR-3B
 services use: active documents, ``invoice_date`` / ``credit_note_date`` inside the
 quarter, scoped to the company. Only bills of supply count as composition turnover. A
-regular tax invoice in the quarter (issued before the company opted in) belongs to
-GSTR-1/3B, so it is reported as a warning and left out.
+regular tax invoice dated on or after the joining date (the date was set back after it
+was issued) is left out and listed in a warning, because it charged GST.
 
 Anything the books cannot settle, reverse-charge inward supplies above all, is
 returned as ``tracked=False`` with a reason. It is never a silent 0.
@@ -201,10 +201,13 @@ def rupees(value: Decimal) -> Decimal:
     return value.quantize(Decimal("1"), rounding=ROUND_HALF_UP).quantize(Decimal("0.01"))
 
 
-def payable_split(amount: Decimal) -> tuple[Decimal, Decimal]:
-    """(CGST, SGST) payable: halves of the exact amount, each rounded to the rupee."""
-    cgst, sgst = split_tax(amount)
-    return rupees(cgst), rupees(sgst)
+def head_tax(base: Decimal, rate: Decimal) -> Decimal:
+    """CGST payable on ``base``, and SGST too: half the rate each, rounded once to the rupee.
+
+    Both heads have the same rate on the same base, so they are always equal. Rounding
+    the total to paise and halving it first can put the halves on either side of 50 paise.
+    """
+    return rupees(base * rate / Decimal("200"))
 
 
 def _before_scheme(quarter: CompositionQuarter, category: str, rule, rate: Decimal, since: date, filing) -> Cmp08Statement:
@@ -268,9 +271,10 @@ def build_cmp08(
             Finding(
                 "regular_tax_invoices",
                 "warning",
-                "These sales are regular tax invoices (issued before the company switched to the "
-                "composition scheme). They are not composition turnover and are left out here: "
-                "report them in GSTR-1 and GSTR-3B for the period before you opted in.",
+                f"These tax invoices charged GST, but they are dated on or after {period_from:%d-%m-%Y}, "
+                "when you were already in the composition scheme. They are not counted here, so your "
+                "turnover and tax may be too low. Check the date you joined in Settings > Company > GST "
+                "registration. If it is right, ask your accountant how to correct these bills.",
                 [doc.number for doc in tax_invoices],
             )
         )
@@ -361,7 +365,7 @@ def build_cmp08(
     in_base = (rule.tax_base == "turnover") if exempt_in_tax_base is None else exempt_in_tax_base
     base = outward if in_base else _q(outward - exempt)
     tax_exact = _q(base * rate / Decimal("100"))
-    cgst, sgst = payable_split(tax_exact)
+    cgst = sgst = head_tax(base, rate)
     tax = cgst + sgst
 
     rcm_note = (
@@ -378,8 +382,9 @@ def build_cmp08(
 
     overdue = filing.status == "pending" and today > quarter.due_date
     paid_on = filing.paid_on or (today if filing.status == "pending" else None)
-    interest = interest_estimate(tax, quarter.due_date, paid_on) if paid_on else ZERO
-    interest_cgst, interest_sgst = payable_split(interest)
+    interest_cgst = interest_sgst = (
+        rupees(interest_estimate(cgst, quarter.due_date, paid_on)) if paid_on else ZERO
+    )
     interest = interest_cgst + interest_sgst
     rows = [
         TableRow(

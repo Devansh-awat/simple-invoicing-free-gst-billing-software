@@ -127,10 +127,10 @@ def test_negative_quarter_is_carried_forward_note():
 
 def test_late_payment_interest_estimate_and_overdue():
     assert interest_estimate(D("1000"), date(2026, 7, 18), date(2026, 7, 18)) == 0
-    assert interest_estimate(D("1000"), date(2026, 7, 18), date(2026, 8, 17)) == D("14.79")
+    assert round(interest_estimate(D("1000"), date(2026, 7, 18), date(2026, 8, 17)), 2) == D("14.79")
     s = build_cmp08(Q, category="trader", rate=D("1"), sales=[bill(1, (100000, 5))], notes=[],
                     purchases=PurchaseSummary(), today=date(2026, 8, 17))
-    # ₹14.79 splits into ₹7.40 + ₹7.39, each rounded to the rupee.
+    # ₹7.40 on each head's ₹500, rounded to the rupee.
     assert s.overdue is True and s.interest_estimate == D("14.00")
     paid = build_cmp08(Q, category="trader", rate=D("1"), sales=[bill(1, (100000, 5))], notes=[],
                        purchases=PurchaseSummary(), today=date(2026, 8, 17),
@@ -160,11 +160,38 @@ def test_rate_defaults_to_category_and_honours_an_override():
 
 
 def test_rounding_each_head_to_the_rupee():
-    from src.services.gst_returns.cmp08 import payable_split, rupees
+    from src.services.gst_returns.cmp08 import head_tax, rupees
 
     assert rupees(D("6.49")) == D("6.00") and rupees(D("6.50")) == D("7.00")
-    assert payable_split(D("13.00")) == (D("7.00"), D("7.00"))
-    assert payable_split(D("12.98")) == (D("6.00"), D("6.00"))
+    assert head_tax(D("1300"), D("1")) == D("7.00")
+    assert head_tax(D("1298"), D("1")) == D("6.00")
+    # ₹50.495 and ₹50.4975 a head: under 50 paise, so ₹50 + ₹50. Rounding to paise first gave ₹51.
+    for base in ("10099", "10099.50"):
+        s = run([bill(1, (base, 5))])
+        assert (s.central_tax, s.state_tax, s.tax) == (D("50.00"), D("50.00"), D("100.00")), base
+        assert (s.rows[0].central_tax, s.rows[0].state_tax) == (D("50.00"), D("50.00"))
+        assert (s.rows[2].central_tax, s.rows[2].state_tax) == (D("50.00"), D("50.00"))
+
+
+@pytest.mark.parametrize("sales_value,today,head", [
+    (100000, date(2026, 8, 25), "9.00"),  # ₹500 a head, 38 days late: ₹9.3699
+    (101400, date(2026, 8, 17), "8.00"),  # ₹507 a head, 30 days late: ₹7.5008
+    (121600, date(2026, 8, 12), "7.00"),  # ₹608 a head, 25 days late: ₹7.4959, which is ₹7.50 in paise
+])
+def test_interest_is_rounded_once_and_equal_for_both_heads(sales_value, today, head):
+    s = build_cmp08(Q, category="trader", rate=D("1"), sales=[bill(1, (sales_value, 5))], notes=[],
+                    purchases=PurchaseSummary(), today=today)
+    assert (s.rows[3].central_tax, s.rows[3].state_tax) == (D(head), D(head))
+    assert s.interest_estimate == D(head) * 2
+
+
+def test_tax_invoices_dated_inside_the_scheme_are_listed_as_not_counted():
+    s = run([bill(1, (1000, 18), bos=False), bill(2, (400, 18))], since=date(2026, 5, 1))
+    finding = next(f for f in s.findings if f.code == "regular_tax_invoices")
+    assert finding.documents == ["B-1"] and s.outward_value == D("400.00")
+    assert "dated on or after 01-05-2026" in finding.message and "not counted" in finding.message
+    # They are not from before the company joined, so GSTR-1/3B "before you opted in" is wrong for them.
+    assert "GSTR" not in finding.message
 
 
 def test_a_quarter_before_joining_the_scheme_has_nothing_to_file():

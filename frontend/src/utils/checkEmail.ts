@@ -37,15 +37,18 @@ export const PENDING_CHECK_EMAIL_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+// localStorage, not sessionStorage: someone who comes back in a new tab
+// within 24 hours should see "Check your email" again, not an empty
+// Create account form (#1844).
 function defaultStorage(): StorageLike | null {
   try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
+    return typeof window === 'undefined' ? null : window.localStorage;
   } catch {
     return null;
   }
 }
 
-/** Remembers, for this tab, that a confirmation email was just sent to `email`. */
+/** Remembers, for this browser, that a confirmation email was just sent to `email`. */
 export function savePendingCheckEmail(email: string, now = Date.now(), storage: StorageLike | null = defaultStorage()) {
   try {
     storage?.setItem(PENDING_CHECK_EMAIL_KEY, JSON.stringify({ email, sentAt: now }));
@@ -54,7 +57,7 @@ export function savePendingCheckEmail(email: string, now = Date.now(), storage: 
   }
 }
 
-/** The address a confirmation email went to within the last 24 h in this tab, else null. */
+/** The address a confirmation email went to within the last 24 h in this browser, else null. */
 export function loadPendingCheckEmail(now = Date.now(), storage: StorageLike | null = defaultStorage()): string | null {
   try {
     const raw = storage?.getItem(PENDING_CHECK_EMAIL_KEY);

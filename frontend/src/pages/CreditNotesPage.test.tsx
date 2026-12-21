@@ -520,3 +520,36 @@ describe('the late note box follows the server (issue 1811 follow-up)', () => {
     expect(page).toContain('payloadItems, selectedInvoiceMap, selectedLedgerId]);');
   });
 });
+
+describe('supplier credit note bill picker shows the supplier bill number (issue 1830)', () => {
+  const source = readFileSync(new URL('./CreditNotesPage.tsx', import.meta.url), 'utf8');
+
+  it('shows the supplier invoice number under ours, only when the bill has one', () => {
+    expect(source).toContain('{invoice.supplier_invoice_number ? (');
+    expect(source).toContain("Supplier's bill {invoice.supplier_invoice_number}");
+    expect(source).toContain("overflowWrap: 'anywhere'");
+  });
+});
+
+describe("a wrong number or date on a supplier's note (issue 1831)", () => {
+  const page = readFileSync(new URL('./CreditNotesPage.tsx', import.meta.url), 'utf8');
+  const submit = page.slice(page.indexOf('async function handleSubmit('), page.indexOf('const payload: CreditNoteCreate'));
+
+  it('is checked on Save for a supplier only, before the lines and before anything is sent', () => {
+    const check = submit.indexOf('supplierNoteErrors(');
+    expect(submit.lastIndexOf("if (direction === 'inward') {", check)).toBeGreaterThan(0);
+    expect(check).toBeLessThan(submit.indexOf('const firstInvalid'));
+    expect(submit).toContain('indiaToday(),');
+    expect(submit).not.toContain('setError(');
+    expect(page).not.toContain("Enter the number and date on the supplier's credit note.");
+  });
+
+  it('scrolls to and focuses the first wrong field, in the order of the form', () => {
+    expect(submit).toMatch(/noteDateProblem \? 'credit-note-date'\s+: problems\.number \? 'credit-note-supplier-number' : 'credit-note-supplier-date'/);
+    expect(submit).toMatch(/field\?\.scrollIntoView\(\{ block: 'center' \}\);\s+field\?\.focus\(\);\s+return;/);
+  });
+
+  it('drops the date error when a bill is ticked or unticked', () => {
+    expect(page).toMatch(/current\.date \? \{ \.\.\.current, date: undefined \} : current\)\);\s+\}, \[tickedKey\]\);/);
+  });
+});

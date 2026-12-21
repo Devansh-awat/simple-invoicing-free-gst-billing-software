@@ -365,3 +365,17 @@ def test_a_bare_list_response_keeps_its_truncation_note(mcp_call, client, compan
     tool = _structured(mcp_call.call_tool("payments_list", {}))
     assert "_truncated" in tool
     assert len(tool["items"]) == tool["_truncated"]["returned"]
+
+
+def test_no_tool_can_set_the_composition_scheme_date(mcp_call, db_session, company, writes_on):
+    """The scheme changes only through PUT /company/gst-registration, which refuses a future date."""
+    tools = {tool["name"]: tool for tool in mcp_call.list_tools()}
+    assert not [name for name, tool in tools.items() if "composition_since" in json.dumps(tool["inputSchema"])]
+
+    body = mcp_call.call_tool("company_update_profile", {
+        "name": "Test Co", "address": "1 Test Street", "gst": "27ABCDE1234F1Z0", "composition_since": "2999-01-01",
+    })
+    assert body["result"]["isError"] is True
+    assert "Unknown argument(s): composition_since" in body["result"]["content"][0]["text"]
+    db_session.expire_all()
+    assert db_session.get(CompanyProfile, company.id).composition_since is None

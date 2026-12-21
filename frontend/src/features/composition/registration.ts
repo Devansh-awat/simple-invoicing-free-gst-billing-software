@@ -1,5 +1,6 @@
 /** Pure form logic for the GST registration card (Settings → Company). */
 import type { CompanyProfile, CompositionCategory, GstRegistrationType, GstRegistrationUpdate } from '../../types/api';
+import { toIsoDate } from '../../utils/dateRanges';
 import { DEFAULT_RATES } from './composition';
 
 export type RegistrationForm = {
@@ -29,7 +30,8 @@ export function registrationFormFrom(company: Partial<CompanyProfile> | null | u
 export function registrationError(
   form: RegistrationForm,
   gstin: string | null | undefined,
-  today: string = new Date().toISOString().slice(0, 10),
+  // The local date: in India the UTC one is still yesterday until 05:30.
+  today: string = toIsoDate(new Date()),
 ): string | null {
   if (form.type === 'regular') return null;
   if (!gstin?.trim()) return 'Add your GSTIN above first: a composition dealer is still GST-registered.';
@@ -44,6 +46,28 @@ export function registrationError(
   if (form.since < EARLIEST_SCHEME_DATE) return 'The scheme date cannot be before GST began on 01-07-2017.';
   if (form.since > today) return 'The scheme date cannot be in the future.';
   return null;
+}
+
+/** The sidebar badge and the CMP-08 page link to the card with this hash. */
+export const REGISTRATION_HASH = '#gst-registration';
+
+/**
+ * Whether to scroll to the card now. The browser looks for the hash before the page
+ * has drawn the card, so the page does it, once per visit (`visit` is the router's
+ * location key, `scrolledVisit` the last one it scrolled for).
+ */
+export function shouldScrollToRegistration({
+  hash,
+  cardShown,
+  visit,
+  scrolledVisit,
+}: {
+  hash: string;
+  cardShown: boolean;
+  visit: string;
+  scrolledVisit: string | null;
+}): boolean {
+  return hash === REGISTRATION_HASH && cardShown && visit !== scrolledVisit;
 }
 
 /** A hint under the rate box when the typed rate needs one, or null. */

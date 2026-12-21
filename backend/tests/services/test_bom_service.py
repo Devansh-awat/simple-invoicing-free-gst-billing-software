@@ -427,7 +427,9 @@ class TestExecuteProductionGuards:
         result = execute_production(db_session, company.id, product.id, Decimal("2"), user_id=1)
 
         assert result["success"] is False
-        assert "Serial-tracked" in result["message"]
+        assert "RAW" in result["message"]
+        assert "FINISHED" in result["message"]
+        assert "serial numbers" in result["message"].lower()
         assert (
             db_session.query(Inventory)
             .filter(Inventory.product_id == component.id)

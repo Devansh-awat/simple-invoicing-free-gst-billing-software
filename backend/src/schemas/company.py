@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from src.core.validation import normalize_gstin, normalize_pan, normalize_tan, pan_from_gstin
+from src.services import gst_tax_service
 from src.services.pdf_paper import Paper
 from src.services.pdf_templates.invoice_design import (
     DEFAULT_INVOICE_ACCENT,
@@ -217,6 +218,9 @@ class GstRegistrationUpdate(BaseModel):
                 raise ValueError("Enter the date the company joined the composition scheme.")
             if self.composition_since < date(2017, 7, 1):
                 raise ValueError("GST started on 1 July 2017: the scheme date cannot be earlier.")
+            # India's date, not the server's UTC one: today is never refused in India.
+            if self.composition_since > gst_tax_service.india_today():
+                raise ValueError("The date you joined the composition scheme cannot be in the future.")
         if self.gst_registration_type == "regular":
             self.composition_category = None
             self.composition_rate = None

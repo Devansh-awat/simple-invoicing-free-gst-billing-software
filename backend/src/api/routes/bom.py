@@ -81,6 +81,10 @@ def create_bom_entry(
     if not component:
         raise HTTPException(status_code=404, detail="Component product not found")
 
+    serial_error = bom_service.serial_component_error(component)
+    if serial_error:
+        raise HTTPException(status_code=400, detail=serial_error)
+
     quantity = Decimal(str(bom_create.quantity_required))
     error = bom_service.whole_component_quantity_error(component, quantity)
     if error:
@@ -150,6 +154,16 @@ def update_bom_entry(
     ).first()
     if not component:
         raise HTTPException(status_code=404, detail="Component product not found")
+
+    if component.track_serials:
+        product = db.query(Product).filter(
+            Product.id == bom_entry.product_id,
+            Product.company_id == active_company.id,
+        ).first()
+        raise HTTPException(
+            status_code=400,
+            detail=bom_service.serial_component_error(component, product),
+        )
 
     quantity = Decimal(str(bom_update.quantity_required))
     error = bom_service.whole_component_quantity_error(component, quantity)

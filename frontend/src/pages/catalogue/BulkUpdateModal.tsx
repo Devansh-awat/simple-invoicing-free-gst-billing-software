@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import api, { getApiErrorMessage } from '../../api/client';
 import ModalCloseButton from '../../components/ModalCloseButton';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { plural } from '../../utils/formatting';
 
 const endpoint = '/products/bulk-update';
@@ -31,9 +32,11 @@ export default function BulkUpdateModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const hasStock = preview?.changes.some((change) => change.fields.stock);
   const close = () => { if (!pending.current) onClose(); };
   useEscapeClose(close);
+  useDialogFocus(panelRef);
 
   async function run(action: () => Promise<void>) {
     if (pending.current) return;
@@ -82,7 +85,7 @@ export default function BulkUpdateModal({
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="bulk-update-title"
       onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div className="modal-panel">
+      <div ref={panelRef} tabIndex={-1} className="modal-panel" style={{ outline: 'none' }}>
         <div className="panel__header">
           <h2 id="bulk-update-title" className="nav-panel__title">Bulk update products</h2>
           <ModalCloseButton onClick={close} label="Close bulk product update" />

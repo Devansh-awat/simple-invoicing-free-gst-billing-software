@@ -162,6 +162,8 @@ const dialogStack: HTMLElement[] = [];
 
 export interface UseDialogFocusOptions {
   initialFocus?: RefObject<HTMLElement | null>;
+  /** For a dialog that stays mounted while closed and renders nothing: pass whether it is open. Defaults to true. */
+  active?: boolean;
 }
 
 /**
@@ -172,8 +174,10 @@ export function useDialogFocus(
   options?: UseDialogFocusOptions,
 ): void {
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
+  const active = options?.active ?? true;
 
   useEffect(() => {
+    if (!active) return;
     const panel = panelRef.current;
     if (!panel) return;
 
@@ -255,5 +259,5 @@ export function useDialogFocus(
         }
       }
     };
-  }, [panelRef, options?.initialFocus]);
+  }, [panelRef, options?.initialFocus, active]);
 }
