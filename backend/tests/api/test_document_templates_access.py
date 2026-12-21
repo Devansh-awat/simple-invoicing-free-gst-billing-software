@@ -5,6 +5,8 @@ change A's templates by id, and inside A a staff member can read but not edit
 or preview them. The public share page prints the company's default template.
 """
 
+import threading
+
 import pytest
 
 from src.models.company import CompanyProfile
@@ -121,15 +123,64 @@ def test_a_template_that_cannot_be_drawn_falls_back_to_the_built_in_design(clien
     url = f"/s/{tenants.share['token']}/pdf"
     _template(client)
     assert "CUSTOM-LETTERHEAD" in _pdf_text(client.get(url))
-    _template(client, html=TAX_HTML + '<table><tr><td colspan="50000000">x</td></tr></table>')
+    _template(client, html=TAX_HTML + COLSPAN)
     text = _pdf_text(client.get(url))
     assert "CUSTOM-LETTERHEAD" not in text and "Widget ALPHA-1" in text
 
 
+COLSPAN = '<table><tr><td colspan="50000000">x</td></tr></table>'
+
+
+def test_the_worker_fits_in_the_production_container():
+    """1 GiB for everything: the API (up to 650 MB), the forkserver (50 MB) and the renders."""
+    assert template_sandbox.MAX_CONCURRENT * template_sandbox.MEMORY_BYTES <= 256 * 1024 * 1024
+
+
+def test_a_render_is_stopped_when_the_container_is_nearly_full(monkeypatch):
+    slow = "{% for a in '" + "a" * 50000 + "' %}{% for b in '" + "b" * 50000 + "' %}{% endfor %}{% endfor %}"
+    monkeypatch.setattr(template_sandbox, "_container_nearly_full", lambda: True)
+    monkeypatch.setattr(template_sandbox, "_failures", {})
+    with pytest.raises(TemplateValidationError, match="short of memory"):
+        template_sandbox.run_limited("template_html", slow, "", {}, "a4")
+    assert template_sandbox._failures == {}  # Not the template's fault, so it is not remembered.
+
+
+def test_a_page_that_hit_a_limit_is_not_drawn_again_for_a_while(monkeypatch):
+    runs = []
+    real = template_sandbox._run
+    monkeypatch.setattr(template_sandbox, "_run", lambda kind, args: runs.append(kind) or real(kind, args))
+    monkeypatch.setattr(template_sandbox, "_failures", {})
+
+    def draw(html, match):
+        with pytest.raises(TemplateValidationError, match=match):
+            template_sandbox.run_limited("document_pdf", html, "a4")
+
+    draw(COLSPAN, "too much|could not be rendered")
+    draw(COLSPAN, "too much|could not be rendered")
+    assert len(runs) == 1
+    # Another page is not affected, and the first is tried again once the time is up.
+    assert template_sandbox.run_limited("document_pdf", "<p>fine</p>", "a4").startswith(b"%PDF")
+    monkeypatch.setattr(template_sandbox, "_failures", {k: (0.0, m) for k, (_, m) in template_sandbox._failures.items()})
+    draw(COLSPAN, "too much|could not be rendered")
+    assert len(runs) == 3
+
+
+def test_only_a_few_renders_may_wait(monkeypatch):
+    monkeypatch.setattr(template_sandbox, "_places", threading.BoundedSemaphore(1))
+    with template_sandbox._places:
+        with pytest.raises(TemplateValidationError, match="Try again in a minute"):
+            template_sandbox.run_limited("document_pdf", "<p>one too many</p>", "a4")
+    assert template_sandbox.run_limited("document_pdf", "<p>one too many</p>", "a4").startswith(b"%PDF")
+
+
 def _pdf_text(response):
+    assert response.status_code == 200, response.text
+    return _text(response.content)
+
+
+def _text(pdf):
     from io import BytesIO
 
     from pypdf import PdfReader
 
-    assert response.status_code == 200, response.text
-    return " ".join(PdfReader(BytesIO(response.content)).pages[0].extract_text().split())
+    return " ".join(PdfReader(BytesIO(pdf)).pages[0].extract_text().split())

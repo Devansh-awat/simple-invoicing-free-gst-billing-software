@@ -71,7 +71,7 @@ The PDF is drawn on the server by WeasyPrint, not by a browser, so it can look s
   - Loops nested more than 3 deep.
   - Filters other than the common text and list ones: `abs`, `batch`, `capitalize`, `count`, `default`, `escape`, `first`, `float`, `int`, `join`, `last`, `length`, `list`, `lower`, `max`, `min`, `reject`, `rejectattr`, `replace`, `reverse`, `round`, `select`, `selectattr`, `sort`, `string`, `striptags`, `sum`, `title`, `trim`, `truncate`, `unique`, `upper`, `wordcount`.
   - `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, `<link>`, `<base>` and `<meta http-equiv>` tags, in the HTML or the CSS.
-- **Limits:** a preview that takes over 20 seconds or uses too much memory is stopped with a message, and the output can be at most 2 million characters. If that happens when a real document is printed, it prints in the built-in design instead.
+- **Limits:** a preview that takes over 20 seconds or uses too much memory is stopped with a message, and the output can be at most 2 million characters. If that happens when a real document is printed, it prints in the built-in design instead. So does a very long bill, of more than about 700 lines, or 200 lines in three copies.
 - **Escaping:** every value is HTML-escaped. A customer named `<b>Hi</b>` prints exactly that.
 - **No outside files:** the PDF engine refuses links to other websites and to files on the server.
 
