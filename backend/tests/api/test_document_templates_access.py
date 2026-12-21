@@ -6,10 +6,13 @@ or preview them. The public share page prints the company's default template.
 """
 
 import threading
+from unittest.mock import AsyncMock
 
 import pytest
 
+from src.api.routes import email as email_routes
 from src.models.company import CompanyProfile
+from src.models.invoice import Invoice
 from src.models.user import UserRole
 from src.services import template_sandbox
 from src.services.company_access import add_membership
@@ -129,6 +132,33 @@ def test_a_template_that_cannot_be_drawn_falls_back_to_the_built_in_design(clien
 
 
 COLSPAN = '<table><tr><td colspan="50000000">x</td></tr></table>'
+
+
+@pytest.mark.parametrize("document_type", ["tax_invoice", "bill_of_supply"])
+def test_an_emailed_invoice_is_the_document_the_owner_downloads(
+    client, db_session, tenants, act_as, monkeypatch, document_type,
+):
+    act_as(tenants.user_a)
+    invoice_id = tenants.invoice["id"]
+    html = TAX_HTML if document_type == "tax_invoice" else "<p>CUSTOM-LETTERHEAD</p>" + BOS_HTML
+    db_session.get(Invoice, invoice_id).bill_of_supply = document_type == "bill_of_supply"
+    db_session.commit()
+    send = AsyncMock()
+    monkeypatch.setattr(email_routes, "send_email", send)
+
+    def emailed_and_downloaded():
+        response = client.post(f"/api/email/invoice/{invoice_id}", json={"to": "buyer@example.com"})
+        assert response.status_code == 200, response.text
+        emailed = _text(send.call_args.kwargs["attachments"][0][0])
+        assert emailed == _pdf_text(client.get(f"/api/invoices/{invoice_id}/pdf"))
+        return emailed
+
+    assert "CUSTOM-LETTERHEAD" not in emailed_and_downloaded()
+    _template(client, html=html, types=(document_type,), default=(document_type,))
+    assert "CUSTOM-LETTERHEAD" in emailed_and_downloaded()
+    _template(client, html=html + COLSPAN, types=(document_type,), default=(document_type,))
+    fallback = emailed_and_downloaded()
+    assert "CUSTOM-LETTERHEAD" not in fallback and "Widget ALPHA-1" in fallback
 
 
 def test_the_worker_fits_in_the_production_container():

@@ -4,6 +4,7 @@ from pathlib import Path
 from src.services.pdf_paper import is_thermal, render_pdf, resolve_paper
 from src.services.upi import render_qr_png_data_uri
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from jinja2 import Environment, FileSystemLoader
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
@@ -38,6 +39,7 @@ from src.services.share_documents import (
     document_share_url,
     invoice_bank_accounts,
     purchase_settlement,
+    render_invoice_pdf,
 )
 from src.services.company_access import company_scope, legacy_default_company
 
@@ -95,6 +97,36 @@ def _last_receipt_date(db: Session, ledger_id: int, company_id: int | None) -> s
     return last_receipt.date.strftime("%d %b %Y")
 
 
+def _unscoped_invoice_pdf(db: Session, invoice: Invoice, active_company, share_url: str | None, paper):
+    """An invoice from before company scoping (single tenant only), in the built-in design.
+
+    The download's renderer looks an invoice up by company, so it cannot find this one.
+    """
+    company_id = getattr(active_company, "id", None)
+    product_ids = [item.product_id for item in (invoice.items or [])]
+    products = []
+    if product_ids:
+        product_query = db.query(Product).filter(Product.id.in_(product_ids))
+        if company_id is not None:
+            product_query = product_query.filter(company_scope(Product.company_id, company_id))
+        products = product_query.all()
+    return _build_invoice_pdf(
+        invoice,
+        products,
+        invoice_bank_accounts(db, company_id) if company_id is not None else [],
+        active_company=active_company,
+        serials=SerialManager(db).serials_for_invoice(invoice),
+        pay_qr_html=build_pay_qr_card_html(share_url),
+        settlement=purchase_settlement(db, invoice),
+        paper=paper,
+        qr_uri=(
+            render_qr_png_data_uri(share_url)
+            if share_url and is_thermal(paper) and invoice.voucher_type != "purchase"
+            else ""
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # POST /invoice/{invoice_id}
 # ---------------------------------------------------------------------------
@@ -135,20 +167,6 @@ async def send_invoice_email(
     company = active_company if company_id is not None else legacy_default_company(db)
     currency_code = invoice.company_currency_code or (company.currency_code if company else None) or "INR"
 
-    product_ids = [item.product_id for item in (invoice.items or [])]
-    products = []
-    if product_ids:
-        product_query = db.query(Product).filter(Product.id.in_(product_ids))
-        if company_id is not None:
-            product_query = product_query.filter(company_scope(Product.company_id, company_id))
-        products = product_query.all()
-
-    # The same query the downloaded PDF uses. It used to be a near-copy with a looser
-    # company filter, which meant the emailed copy and the downloaded copy of one
-    # invoice could carry different bank cards -- and would now be able to carry
-    # different UPI addresses.
-    bank_accounts = invoice_bank_accounts(db, company_id) if company_id is not None else []
-
     share_url = None
     if company_id is not None and invoice.status == "active":
         share_url = document_share_url(
@@ -158,23 +176,15 @@ async def send_invoice_email(
     # The recipient has no picker, so the attachment is on the company's paper.
     paper = resolve_paper(None, company)
 
-    # Emailed and downloaded copies of the same invoice must agree; without this
-    # the customer's copy would silently omit the IMEIs the shop's copy prints.
-    pdf_buf = _build_invoice_pdf(
-        invoice,
-        products,
-        bank_accounts,
-        active_company=active_company,
-        serials=SerialManager(db).serials_for_invoice(invoice),
-        pay_qr_html=build_pay_qr_card_html(share_url),
-        settlement=purchase_settlement(db, invoice),
-        paper=paper,
-        qr_uri=(
-            render_qr_png_data_uri(share_url)
-            if share_url and is_thermal(paper) and invoice.voucher_type != "purchase"
-            else ""
-        ),
-    )
+    if company_id is not None and invoice.company_id == company_id:
+        # The same renderer as the download, so both copies are one document, in the
+        # company's own template when it has one. In a thread, because a template may
+        # take seconds and this route runs on the event loop.
+        pdf_buf = await run_in_threadpool(
+            render_invoice_pdf, db, company_id, invoice_id, share_url=share_url, paper=paper
+        )
+    else:
+        pdf_buf = _unscoped_invoice_pdf(db, invoice, active_company, share_url, paper)
     pdf_bytes = pdf_buf.read()
 
     inv_number = invoice.invoice_number or f"#{invoice.id}"

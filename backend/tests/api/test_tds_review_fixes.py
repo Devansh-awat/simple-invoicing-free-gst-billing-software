@@ -1,6 +1,5 @@
 """Regression tests for the review of #768 / #770."""
 
-from io import BytesIO
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -257,15 +256,15 @@ def test_emailed_purchase_bill_gets_the_settlement_block(client, db_session, sec
     _, bill, _ = _payment_with_tds(client, db_session, sections)
     captured = {}
 
-    def fake_pdf(*args, **kwargs):
-        captured.update(kwargs)
-        return BytesIO(b"%PDF-1.4")
+    def fake_pdf(html, paper):
+        captured["html"] = html
+        return b"%PDF-1.4"
 
-    with patch("src.api.routes.email._build_invoice_pdf", side_effect=fake_pdf), \
+    with patch("src.services.share_documents.render_pdf", side_effect=fake_pdf), \
             patch("src.api.routes.email.send_email", new=AsyncMock()):
         response = client.post(f"/api/email/invoice/{bill['id']}", json={"to": "supplier@example.com"})
     assert response.status_code == 200, response.text
-    assert captured["settlement"] == {"paid_amount": 58000.0, "tds_amount": 1000.0, "remaining_amount": 0.0}
+    assert "TDS deducted:" in captured["html"] and "58,000.00" in captured["html"]
 
 
 def test_emailed_sales_invoice_has_no_settlement_block(client, db_session, sections):
@@ -273,15 +272,15 @@ def test_emailed_sales_invoice_has_no_settlement_block(client, db_session, secti
     invoice = create_invoice(client, customer, 1000, "2026-05-10")
     captured = {}
 
-    def fake_pdf(*args, **kwargs):
-        captured.update(kwargs)
-        return BytesIO(b"%PDF-1.4")
+    def fake_pdf(html, paper):
+        captured["html"] = html
+        return b"%PDF-1.4"
 
-    with patch("src.api.routes.email._build_invoice_pdf", side_effect=fake_pdf), \
+    with patch("src.services.share_documents.render_pdf", side_effect=fake_pdf), \
             patch("src.api.routes.email.send_email", new=AsyncMock()):
         response = client.post(f"/api/email/invoice/{invoice['id']}", json={"to": "buyer@example.com"})
     assert response.status_code == 200, response.text
-    assert captured["settlement"] is None
+    assert "TDS deducted:" not in captured["html"]
 
 
 def test_purchase_bill_pdf_html_from_the_email_builder_shows_tds(client, db_session, sections):

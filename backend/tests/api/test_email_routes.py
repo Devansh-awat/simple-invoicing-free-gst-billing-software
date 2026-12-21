@@ -56,7 +56,7 @@ def recipients(db_session, monkeypatch, request):
     db_session.commit()
 
     # Rendering is unrelated to delivery; keep the real route, mail service and log.
-    monkeypatch.setattr(email_routes, "_build_invoice_pdf", lambda *args, **kwargs: io.BytesIO(b"pdf"))
+    monkeypatch.setattr(email_routes, "render_invoice_pdf", lambda *args, **kwargs: io.BytesIO(b"pdf"))
     pdf = MagicMock()
     pdf.write_pdf.return_value = b"pdf"
     monkeypatch.setattr(pdf_paper.weasyprint, "HTML", MagicMock(return_value=pdf))
@@ -229,3 +229,16 @@ def test_bulk_reminders_continue_after_a_failed_delivery(client, db_session, mon
     logs = db_session.query(EmailLog).order_by(EmailLog.id).all()
     assert [log.status for log in logs] == ["sent", "failed", "sent"]
     assert logs[1].error_message == str(error)
+
+
+@pytest.mark.parametrize("recipients", [1], indirect=True)
+def test_an_invoice_from_before_company_scoping_can_still_be_emailed(client, db_session, monkeypatch, recipients):
+    db_session.get(Invoice, recipients[0][1]).company_id = None
+    db_session.commit()
+    send = AsyncMock()
+    monkeypatch.setattr(email_routes, "send_email", send)
+
+    response = _send(client, "invoice", recipients[0])
+
+    assert response.status_code == 200, response.text
+    assert send.call_args.kwargs["attachments"] == [(b"pdf", "invoice_INV-0.pdf")]
